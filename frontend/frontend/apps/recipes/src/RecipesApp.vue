@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useRecipesStore } from './store';
 import RecipeDetailModal from './components/RecipeDetailModal.vue';
 import type { Recipe } from '@mintkitchen/api';
@@ -42,6 +42,41 @@ const difficultyColors: Record<string, string> = {
   medium: 'var(--mk-blue-soft)',
   hard: '#FFE5E0',
 };
+
+// Номера страниц: при большом количестве показываем окно из 7 кнопок.
+const pageNumbers = computed(() => {
+  const totalPages = store.pageCount;
+  const current = store.page;
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+  const start = Math.max(1, Math.min(current - 3, totalPages - 6));
+  return Array.from({ length: 7 }, (_, i) => start + i);
+});
+
+const navButtonStyle = (disabled: boolean) => ({
+  padding: '10px 16px',
+  borderRadius: '10px',
+  border: '1px solid var(--mk-border)',
+  background: 'white',
+  color: 'var(--mk-coffee)',
+  fontSize: '14px',
+  fontWeight: 600,
+  cursor: disabled ? 'not-allowed' : 'pointer',
+  opacity: disabled ? 0.5 : 1,
+});
+
+const pageButtonStyle = (active: boolean) => ({
+  minWidth: '40px',
+  padding: '10px 12px',
+  borderRadius: '10px',
+  border: '1px solid ' + (active ? 'var(--mk-coffee)' : 'var(--mk-border)'),
+  background: active ? 'var(--mk-mint)' : 'white',
+  color: 'var(--mk-coffee)',
+  fontSize: '14px',
+  fontWeight: active ? 700 : 600,
+  cursor: active ? 'default' : 'pointer',
+});
 </script>
 
 <template>
@@ -125,7 +160,7 @@ const difficultyColors: Record<string, string> = {
         <div style="font-size: 18px; font-weight: 700; color: var(--mk-coffee);">
           Найденные рецепты
           <span style="font-size: 14px; font-weight: 400; color: var(--mk-muted); margin-left: 10px;">
-            {{ store.filteredRecipes.length }} из {{ store.recipes.length }}
+            {{ store.filteredRecipes.length }} на странице<span v-if="store.totalExact"> · всего {{ store.total }}</span>
           </span>
         </div>
 
@@ -171,6 +206,61 @@ const difficultyColors: Record<string, string> = {
         {{ store.recipes.length === 0
           ? 'Нажми «Получить рецепты», чтобы увидеть подборку.'
           : 'По выбранным ингредиентам ничего не найдено. Попробуй другой режим фильтра.' }}
+      </div>
+
+      <!-- Пагинация -->
+      <div
+        v-if="store.page > 1 || store.hasNextPage"
+        style="display: flex; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px;"
+      >
+        <button
+          type="button"
+          :disabled="!store.hasPrevPage || store.loading"
+          @click="store.prevPage()"
+          :style="navButtonStyle(!store.hasPrevPage || store.loading)"
+        >
+          ‹ Назад
+        </button>
+
+        <!-- Если X-Total-Count доступен — кнопки страниц, иначе «Показать ещё» -->
+        <template v-if="store.totalExact">
+          <button
+            v-for="p in pageNumbers"
+            :key="p"
+            type="button"
+            :disabled="p === store.page || store.loading"
+            @click="store.goToPage(p)"
+            :style="pageButtonStyle(p === store.page)"
+          >
+            {{ p }}
+          </button>
+
+          <button
+            type="button"
+            :disabled="!store.hasNextPage || store.loading"
+            @click="store.nextPage()"
+            :style="navButtonStyle(!store.hasNextPage || store.loading)"
+          >
+            Вперёд ›
+          </button>
+        </template>
+
+        <button
+          v-else
+          type="button"
+          :disabled="!store.hasNextPage || store.loading"
+          @click="store.nextPage()"
+          :style="navButtonStyle(!store.hasNextPage || store.loading)"
+        >
+          Показать ещё
+        </button>
+      </div>
+
+      <div
+        v-if="store.page > 1 || store.hasNextPage"
+        style="text-align: center; font-size: 13px; color: var(--mk-muted);"
+      >
+        Страница {{ store.page }}<span v-if="store.totalExact"> из {{ store.pageCount }}</span>
       </div>
     </div>
 

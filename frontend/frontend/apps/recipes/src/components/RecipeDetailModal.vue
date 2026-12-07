@@ -93,18 +93,6 @@ const difficultyLabels: Record<string, string> = {
           </div>
         </div>
 
-        <!-- Видео-рецепт -->
-        <div v-if="recipe.videoUrl">
-          <div style="font-size: 11px; font-weight: 700; color: var(--mk-coffee-light); letter-spacing: 1px; margin-bottom: 10px;">ВИДЕО-РЕЦЕПТ</div>
-          <div style="position: relative; width: 100%; padding-bottom: 56.25%; background: var(--mk-coffee-dark); border-radius: 16px; overflow: hidden;">
-            <div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;">
-              <div style="width: 76px; height: 76px; border-radius: 38px; background: var(--mk-mint); display: flex; align-items: center; justify-content: center; font-size: 28px; color: var(--mk-coffee); cursor: pointer;">
-                ▶
-              </div>
-            </div>
-          </div>
-        </div>
-
         <!-- Ошибка -->
         <div v-if="favoriteError" style="padding: 10px 14px; border-radius: 10px; background: #FFE5E0; color: #8B3A2E; font-size: 13px;">
           {{ favoriteError }}

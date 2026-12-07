@@ -58,6 +58,9 @@ class UserProductCreate(BaseModel):
     quantity: Decimal | None = Field(default=None, ge=0)
     unit: str | None = Field(default=None, max_length=50)
     expires_at: date
+    # Подтверждение добавления продукта, которого нет в справочнике.
+    # Флаг только для запроса: в БД он не пишется и в ответ API не попадает.
+    force: bool = Field(default=False, exclude=True)
 
 
 class UserProductUpdate(BaseModel):
@@ -71,6 +74,20 @@ class UserProductUpdate(BaseModel):
 class UserProductRead(UserProductCreate):
     id: int
     user_id: int
+    # Предупреждение (например, о сохранении продукта без привязки к справочнику).
+    warning: str | None = None
+    model_config = ConfigDict(from_attributes=True)
+
+
+# --- Ingredient Catalog Schemas ---
+
+class IngredientRead(BaseModel):
+    """Ингредиент справочника — для автокомплита и проверки написания."""
+
+    id: int
+    name_normalized: str
+    category: str | None = None
+    synonyms: list[str] = Field(default_factory=list)
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -159,6 +176,7 @@ class RecipeSearchRequest(BaseModel):
     prioritize_expiring: bool = False
     min_match_ratio: float = Field(default=0.0, ge=0.0, le=1.0)
     limit: int = Field(default=20, ge=1, le=100)
+    offset: int = Field(default=0, ge=0, description="Сколько рецептов пропустить (пагинация)")
 
 
 class CookRecipeRequest(BaseModel):
@@ -200,4 +218,54 @@ class ImportResult(BaseModel):
 
 class HealthRead(BaseModel):
     status: str
+
+
+# --- Video Recipes ---
+
+class VideoCategoryCreate(BaseModel):
+    category: str = Field(min_length=1, max_length=100)
+
+
+class VideoCategoryRead(BaseModel):
+    id: int
+    category: str
+    model_config = ConfigDict(from_attributes=True)
+
+
+class VideoRecipeCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=255)
+    category_id: int
+    video_url: str = Field(min_length=1, max_length=500)
+
+
+class VideoRecipeRead(BaseModel):
+    id: int
+    title: str
+    category_id: int
+    category: str  # название категории
+    video_url: str
+    model_config = ConfigDict(from_attributes=True)
+
+
+# --- External Recipes (RecipeAPI.io) ---
+
+class ExternalRecipeIngredient(BaseModel):
+    """Ингредиент внешнего рецепта в формате нашего фронтенда."""
+
+    name: str
+    amount: str = ""
+    raw: str = ""
+
+
+class ExternalRecipe(BaseModel):
+    """Внешний рецепт (RecipeAPI.io), приведённый к контракту фронтенда."""
+
+    id: str
+    title: str
+    description: str = ""
+    source: str = "recipeapi"
+    is_external: bool = True
+    source_url: str = ""
+    instructions: list[str] = Field(default_factory=list)
+    ingredients: list[ExternalRecipeIngredient] = Field(default_factory=list)
     

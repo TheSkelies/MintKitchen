@@ -11,6 +11,12 @@ class Settings(BaseSettings):
     jwt_secret_key: str = "spo-products-super-secret-key-change-in-production-2026"
     access_token_expire_minutes: int = 1440  # 24 hours
 
+    # --- RecipeAPI.io integration (https://recipeapi.io/api/v1) ---
+    # Free plan: 500 requests/month, max per_page=10, 10 req/sec.
+    recipeapi_key: str = ""
+    recipeapi_base_url: str = "https://recipeapi.io/api/v1"
+    recipeapi_timeout: float = 5.0
+
     model_config = SettingsConfigDict(
         env_file=(
             BASE_DIR / ".env",

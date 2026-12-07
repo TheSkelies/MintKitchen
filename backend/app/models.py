@@ -117,4 +117,24 @@ class UserFavoriteRecipe(Base):
 
     user: Mapped[User] = relationship(back_populates="favorites")
     recipe: Mapped[Recipe] = relationship(back_populates="favorited_by")
+
+
+class Category(Base):
+    __tablename__ = "categories"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    category: Mapped[str] = mapped_column(String(100), unique=True, index=True, nullable=False)
+    video_recipes: Mapped[list["VideoRecipe"]] = relationship(
+        back_populates="category", cascade="all, delete-orphan"
+    )
+
+
+class VideoRecipe(Base):
+    __tablename__ = "video_recipes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), nullable=False)
+    video_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    category: Mapped[Category] = relationship(back_populates="video_recipes")
     

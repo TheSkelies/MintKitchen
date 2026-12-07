@@ -1,3 +1,7 @@
 /node_modules
 README1.md
 README2.md
+.clineignore
+# Кэш сырых ответов RecipeAPI.io (TTL 24 часа, экономит квоту API)
+backend/.recipeapi_cache.json
+.recipeapi_cache.json

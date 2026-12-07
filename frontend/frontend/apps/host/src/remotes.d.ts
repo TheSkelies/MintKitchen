@@ -19,6 +19,10 @@ declare module 'recipes/mount' {
   export const mount: (el: HTMLElement) => () => void;
 }
 
+declare module 'recipes/mountExternal' {
+  export const mount: (el: HTMLElement) => () => void;
+}
+
 declare module 'video/mount' {
   export const mount: (el: HTMLElement) => () => void;
 }

@@ -10,6 +10,7 @@ export default defineConfig({
       filename: 'remoteEntry.js',
       exposes: {
         './mount': './src/mount.ts',
+        './mountExternal': './src/mountExternal.ts',
       },
       shared: {
         vue: { singleton: true, requiredVersion: '^3.5.0', eager: true },

@@ -9,8 +9,62 @@ from app.core.dependencies import require_user
 from app.db import get_db
 from app.models import User, UserProduct
 from app.schemas import UserProductCreate, UserProductRead, UserProductUpdate
+from app.services.product_normalizer import (
+    CATALOG_NOT_FOUND_DETAIL,
+    ProductNotInCatalog,
+    PreparedUserProduct,
+    prepare_user_product,
+)
 
 router = APIRouter(tags=["User Products"])
+
+
+def _prepare_or_400(product: UserProductCreate, db: Session) -> PreparedUserProduct:
+    """Проверяет продукт по справочнику; при отсутствии — 400 Bad Request."""
+    try:
+        return prepare_user_product(
+            db,
+            product_name=product.product_name,
+            ingredient_id=product.ingredient_id,
+            quantity=product.quantity,
+            unit=product.unit,
+            expires_at=product.expires_at,
+            force=product.force,
+        )
+    except ProductNotInCatalog as error:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(error) or CATALOG_NOT_FOUND_DETAIL,
+        ) from error
+
+
+def _create_user_product(
+    product: UserProductCreate, user: User, db: Session
+) -> UserProductRead:
+    """Сохраняет продукт в холодильник пользователя и отдаёт ответ с warning."""
+    prepared = _prepare_or_400(product, db)
+
+    user_product = UserProduct(
+        product_name=prepared.product_name,
+        ingredient_id=prepared.ingredient_id,
+        quantity=prepared.quantity,
+        unit=prepared.unit,
+        expires_at=prepared.expires_at,
+    )
+    user.products.append(user_product)
+    db.commit()
+    db.refresh(user_product)
+
+    return UserProductRead(
+        id=user_product.id,
+        user_id=user_product.user_id,
+        product_name=user_product.product_name,
+        ingredient_id=user_product.ingredient_id,
+        quantity=user_product.quantity,
+        unit=user_product.unit,
+        expires_at=user_product.expires_at,
+        warning=prepared.warning,
+    )
 
 
 # --- Clean REST: /users/me/products ---
@@ -35,12 +89,8 @@ def add_my_product(
     product: UserProductCreate,
     current_user: Annotated[User, Depends(require_user)],
     db: Session = Depends(get_db),
-) -> UserProduct:
-    new_product = UserProduct(**product.model_dump())
-    current_user.products.append(new_product)
-    db.commit()
-    db.refresh(new_product)
-    return new_product
+) -> UserProductRead:
+    return _create_user_product(product, current_user, db)
 
 
 @router.patch("/users/me/products/{product_id}", response_model=UserProductRead)
@@ -111,7 +161,7 @@ def add_user_product(
     product: UserProductCreate,
     current_user: Annotated[User, Depends(require_user)] = None,
     db: Session = Depends(get_db),
-) -> UserProduct:
+) -> UserProductRead:
     if current_user and current_user.id != user_id and current_user.role != "admin":
         raise HTTPException(status_code=403, detail="Forbidden: You can only add products to your own pantry")
 
@@ -119,11 +169,7 @@ def add_user_product(
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
 
-    user_product = UserProduct(**product.model_dump())
-    user.products.append(user_product)
-    db.commit()
-    db.refresh(user_product)
-    return user_product
+    return _create_user_product(product, user, db)
 
 
 @router.patch("/users/{user_id}/products/{product_id}", response_model=UserProductRead)

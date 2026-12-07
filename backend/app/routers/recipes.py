@@ -2,8 +2,8 @@ import json
 import uuid
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.dependencies import require_admin, require_user
@@ -12,35 +12,70 @@ from app.models import Ingredient, Recipe, RecipeIngredient, RecipeStep, User
 from app.schemas import (
     CookRecipeRequest,
     CookRecipeResult,
+    ExternalRecipe,
     ImportResult,
     RecipeCreate,
     RecipeRead,
+    RecipeSearchRequest,
     RecipeSuggestionItem,
     RecipeUpdate,
 )
+from app.services import recipeapi
 from app.services.cooker import execute_cook_recipe
 from app.services.importer import import_recipes
-from app.services.matcher import get_matching_suggestions, recipe_to_read, search_recipes_by_ingredients
+from app.services.matcher import (
+    rank_matching_suggestions,
+    rank_recipes_by_ingredients,
+    recipe_to_read,
+)
 
 router = APIRouter(prefix="/recipes", tags=["Recipes"])
 
 
+def _paginate_suggestions(
+    ranked: list[RecipeSuggestionItem],
+    limit: int,
+    offset: int,
+    response: Response,
+) -> list[RecipeSuggestionItem]:
+    """Возвращает срез рекомендаций и кладёт общее количество в ``X-Total-Count``."""
+    start = max(0, offset)
+    end = start + max(0, limit)
+    response.headers["X-Total-Count"] = str(len(ranked))
+    response.headers["X-Limit"] = str(limit)
+    response.headers["X-Offset"] = str(offset)
+    return ranked[start:end]
+
+
 @router.get("", response_model=list[RecipeRead])
 def list_recipes(
+    response: Response,
     q: str | None = Query(default=None, description="Search by title substring"),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ) -> list[RecipeRead]:
+    """Список рецептов с пагинацией.
+
+    ``limit``/``offset`` возвращают стабильный срез (сортировка по названию и
+    ``id``), а общее количество рецептов по фильтру отдаётся в заголовке
+    ``X-Total-Count`` — по нему фронтенд может посчитать число страниц.
+    """
+    filters = [Recipe.title.ilike(f"%{q}%")] if q else []
+    total = db.scalar(select(func.count()).select_from(Recipe).where(*filters)) or 0
     query = (
         select(Recipe)
         .options(selectinload(Recipe.steps), selectinload(Recipe.ingredients).selectinload(RecipeIngredient.ingredient))
-        .order_by(Recipe.title)
+        .where(*filters)
+        .order_by(Recipe.title, Recipe.id)
+        .limit(limit)
+        .offset(offset)
     )
-    if q:
-        query = query.where(Recipe.title.ilike(f"%{q}%"))
-    query = query.limit(limit).offset(offset)
     recipes = db.scalars(query).all()
+
+    response.headers["X-Total-Count"] = str(total)
+    response.headers["X-Limit"] = str(limit)
+    response.headers["X-Offset"] = str(offset)
     return [recipe_to_read(r) for r in recipes]
 
 
@@ -50,6 +85,7 @@ def list_recipes(
     summary="Get recipe suggestions based on user products or ingredients",
 )
 def get_recipe_suggestions(
+    response: Response,
     current_user: Annotated[User, Depends(require_user)],
     ingredients: str | None = Query(
         default=None,
@@ -70,18 +106,24 @@ def get_recipe_suggestions(
         description="Minimum match ratio (0.0 to 1.0) to include in suggestions.",
     ),
     limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, description="Сколько рекомендаций пропустить"),
     db: Session = Depends(get_db),
 ) -> list[RecipeSuggestionItem]:
+    """Рекомендации по продуктам холодильника или по списку ингредиентов.
+
+    Срез задаётся ``limit``/``offset``, полное количество подходящих рецептов
+    (до пагинации) отдаётся в заголовке ``X-Total-Count``.
+    """
     # Если передан список ингредиентов — фильтруем по ним (с лемматизацией)
     if ingredients:
         ingredient_list = [i.strip() for i in ingredients.split(",") if i.strip()]
-        return search_recipes_by_ingredients(
+        ranked = rank_recipes_by_ingredients(
             ingredient_names=ingredient_list,
             db=db,
             prioritize_expiring=prioritize_expiring,
             min_match_ratio=min_match_ratio,
-            limit=limit,
         )
+        return _paginate_suggestions(ranked, limit, offset, response)
 
     # Иначе — по продуктам пользователя
     if product_ids is not None:
@@ -90,13 +132,105 @@ def get_recipe_suggestions(
     else:
         available_products = list(current_user.products)
 
-    return get_matching_suggestions(
+    ranked = rank_matching_suggestions(
         available_products=available_products,
         db=db,
         prioritize_expiring=prioritize_expiring,
         min_match_ratio=min_match_ratio,
-        limit=limit,
     )
+    return _paginate_suggestions(ranked, limit, offset, response)
+
+
+@router.post(
+    "/suggestions",
+    response_model=list[RecipeSuggestionItem],
+    summary="Get recipe suggestions with limit/offset pagination",
+)
+def post_recipe_suggestions(
+    search_request: RecipeSearchRequest,
+    response: Response,
+    current_user: Annotated[User, Depends(require_user)],
+    db: Session = Depends(get_db),
+) -> list[RecipeSuggestionItem]:
+    """Тот же подбор рецептов, что и ``GET /recipes/suggestions``, но с телом.
+
+    ``limit`` и ``offset`` берутся из тела запроса, поэтому пагинация работает
+    одинаково для поиска по ингредиентам и по продуктам холодильника.
+    """
+    ingredient_list = [
+        name.strip() for name in search_request.ingredients if name and name.strip()
+    ]
+    if ingredient_list:
+        ranked = rank_recipes_by_ingredients(
+            ingredient_names=ingredient_list,
+            db=db,
+            prioritize_expiring=search_request.prioritize_expiring,
+            min_match_ratio=search_request.min_match_ratio,
+        )
+    else:
+        ranked = rank_matching_suggestions(
+            available_products=list(current_user.products),
+            db=db,
+            prioritize_expiring=search_request.prioritize_expiring,
+            min_match_ratio=search_request.min_match_ratio,
+        )
+    return _paginate_suggestions(
+        ranked, search_request.limit, search_request.offset, response
+    )
+
+
+@router.get(
+    "/external",
+    response_model=list[ExternalRecipe],
+    summary="Search recipes in the external RecipeAPI.io catalog",
+)
+def list_external_recipes(
+    q: str | None = Query(default=None, description="Search term (maps to RecipeAPI.io 'search')"),
+    ingredients: str | None = Query(
+        default=None,
+        description="Comma-separated ingredient names to filter by",
+    ),
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=10, ge=1, description="Free plan allows at most 10"),
+    cuisine: str | None = Query(default=None),
+    meal_type: str | None = Query(default=None),
+    randomize: bool = Query(
+        default=True,
+        description=(
+            "Return a fresh random selection of recipes matching the filters. "
+            "Set to false for stable pagination."
+        ),
+    ),
+) -> list[ExternalRecipe]:
+    return recipeapi.search_external_recipes(
+        q=q,
+        ingredients=ingredients,
+        page=page,
+        per_page=per_page,
+        cuisine=cuisine,
+        meal_type=meal_type,
+        randomize=randomize,
+    )
+
+
+@router.get(
+    "/external/random",
+    response_model=list[ExternalRecipe],
+    summary="Get up to `limit` random external recipes",
+)
+def random_external_recipes(
+    limit: int = Query(default=5, ge=1, le=10),
+) -> list[ExternalRecipe]:
+    return recipeapi.get_random_external_recipes(limit=limit)
+
+
+@router.get(
+    "/external/{recipe_id}",
+    response_model=ExternalRecipe,
+    summary="Get external recipe details by `ext_<id>` identifier",
+)
+def get_external_recipe(recipe_id: str) -> ExternalRecipe:
+    return recipeapi.get_external_recipe(recipe_id)
 
 
 @router.get("/{recipe_id}", response_model=RecipeRead)

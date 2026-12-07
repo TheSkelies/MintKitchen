@@ -4,3 +4,6 @@ __pycache__/
 *.py[cod]
 *.db
 .env
+# Кэш сырых ответов RecipeAPI.io (TTL 24 часа, экономит квоту API)
+.recipeapi_cache.json
+.recipeapi_cache.json.tmp

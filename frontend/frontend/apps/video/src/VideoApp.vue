@@ -1,65 +1,123 @@
 <script setup lang="ts">
-import { onMounted } from 'vue';
+import { onMounted, ref } from 'vue';
+import type { VideoRecipe } from '@mintkitchen/api';
 import { useVideoStore } from './store';
+import VideoCard from './components/VideoCard.vue';
+import VideoPlayerModal from './components/VideoPlayerModal.vue';
 
 const store = useVideoStore();
+const activeVideo = ref<VideoRecipe | null>(null);
 
 onMounted(() => {
-  store.loadCategories();
+  // Сразу грузим категории и «Случайные 5» (category_id не передаётся).
+  store.loadInitial();
 });
+
+// Единый стиль селекта проекта (см. страницу «Доп. рецепты»).
+const selectStyle: Record<string, string> = {
+  height: '42px',
+  minWidth: '220px',
+  padding: '0 14px',
+  borderRadius: '10px',
+  border: '1px solid var(--mk-border)',
+  background: 'white',
+  color: 'var(--mk-coffee)',
+  fontSize: '14px',
+  cursor: 'pointer',
+};
+
+/** '' → «Случайные 5», иначе — видео выбранной категории. */
+const onCategoryChange = (event: Event) => {
+  const target = event.target as HTMLSelectElement;
+  store.selectCategory(target.value);
+};
 </script>
 
 <template>
   <div style="padding: 48px; display: flex; flex-direction: column; gap: 20px;">
-    <h1 style="font-size: 32px; font-weight: 700; color: var(--mk-coffee);">Видео-рецепты</h1>
-    <p style="font-size: 14px; color: var(--mk-muted); margin-top: -12px;">Готовь вместе с нами</p>
-
-    <!-- Категория -->
-    <div style="display: flex; align-items: center; gap: 12px;">
-      <span style="font-size: 14px; color: var(--mk-muted);">Категория:</span>
-      <select
-        v-model="store.selectedCategoryId"
-        style="padding: 10px 16px; border-radius: 12px; border: 1px solid var(--mk-border); background: white; color: var(--mk-coffee); font-size: 14px;"
-      >
-        <option v-for="c in store.categories" :key="c.id" :value="c.id">{{ c.name }}</option>
-      </select>
+    <div>
+      <h1 style="font-size: 32px; font-weight: 700; color: var(--mk-coffee);">Видео-рецепты</h1>
+      <p style="font-size: 14px; color: var(--mk-muted); margin-top: 4px;">
+        Готовь вместе с нами — 5 случайных рецептов или подборка по категории
+      </p>
     </div>
 
-    <!-- Кнопка -->
-    <div style="display: flex; justify-content: center;">
-      <button
-        @click="store.loadVideos"
-        :disabled="store.loading"
-        style="padding: 16px 32px; background: var(--mk-coffee); color: white; border: none; border-radius: 16px; font-size: 16px; font-weight: 600; cursor: pointer; display: flex; gap: 10px; align-items: center;"
+    <!-- Фильтр по категориям -->
+    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+      <select
+        :value="store.selectedCategoryId"
+        @change="onCategoryChange"
+        :disabled="store.loading || store.categoriesLoading"
+        :style="selectStyle"
+        aria-label="Категория видео-рецептов"
       >
-        🎬 {{ store.loading ? 'Загружаем...' : 'Получить рецепты' }}
+        <option value="">🎲 Случайные 5</option>
+        <option v-for="c in store.categories" :key="c.id" :value="c.id">
+          {{ c.name }}
+        </option>
+      </select>
+
+      <button
+        @click="store.refresh()"
+        :disabled="store.loading"
+        style="padding: 9px 16px; border-radius: 999px; border: 1px solid var(--mk-border); background: white; color: var(--mk-coffee); font-size: 13px; font-weight: 600;"
+        :style="{ opacity: store.loading ? 0.6 : 1, cursor: store.loading ? 'wait' : 'pointer' }"
+      >
+        🔄 Обновить
       </button>
     </div>
 
-    <!-- Сетка видео — 3 в ряд -->
-    <div style="display: flex; flex-wrap: wrap; gap: 20px;">
-      <div
-        v-for="v in store.videos"
-        :key="v.id"
-        style="width: 300px; background: white; border-radius: 20px; border: 1px solid var(--mk-border); overflow: hidden; box-shadow: 0 8px 24px rgba(105,77,75,0.06);"
-      >
-        <!-- Превью -->
-        <div style="position: relative; width: 300px; height: 170px; background: var(--mk-mint);">
-          <div style="position: absolute; left: 128px; top: 62px; width: 56px; height: 56px; border-radius: 28px; background: white; display: flex; align-items: center; justify-content: center; font-size: 20px; color: var(--mk-coffee);">
-            ▶
-          </div>
-        </div>
-
-        <!-- Инфо -->
-        <div style="padding: 14px 16px;">
-          <div style="font-size: 16px; font-weight: 700; color: var(--mk-coffee);">{{ v.title }}</div>
-          <div style="font-size: 12px; color: var(--mk-muted); margin-top: 4px;">⏱ {{ v.duration }}</div>
-        </div>
-      </div>
-
-      <div v-if="store.videos.length === 0 && !store.loading" style="color: var(--mk-muted); padding: 20px;">
-        Выбери категорию и нажми «Получить рецепты».
-      </div>
+    <div v-if="store.categoriesLoading" style="font-size: 13px; color: var(--mk-muted);">
+      Загружаем категории...
     </div>
+    <div
+      v-else-if="store.categoriesError"
+      style="padding: 12px 16px; border-radius: 12px; background: #FFF4F4; border: 1px solid #F3C6C6; color: #B00020; font-size: 13px;"
+    >
+      ⚠ {{ store.categoriesError }}
+    </div>
+
+    <!-- Состояния загрузки / ошибки / пустоты -->
+    <div v-if="store.loading" style="font-size: 15px; color: var(--mk-muted); padding: 12px 0;">
+      Загружаем видео-рецепты...
+    </div>
+
+    <div
+      v-else-if="store.error"
+      style="padding: 18px 20px; border-radius: 16px; background: #FFF4F4; border: 1px solid #F3C6C6; color: #B00020; font-size: 14px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;"
+    >
+      <span>❌ {{ store.error }}</span>
+      <button
+        @click="store.loadVideos()"
+        style="padding: 9px 18px; border-radius: 10px; border: none; background: var(--mk-coffee); color: white; font-size: 13px; font-weight: 600; cursor: pointer;"
+      >
+        Повторить
+      </button>
+    </div>
+
+    <div
+      v-else-if="store.videos.length === 0"
+      style="padding: 24px; border-radius: 16px; background: white; border: 1px dashed var(--mk-border); color: var(--mk-muted); font-size: 14px;"
+    >
+      {{ store.selectedCategoryId
+        ? 'В этой категории пока нет видео-рецептов.'
+        : 'Пока нет видео-рецептов. Добавьте их в админ-панели.' }}
+    </div>
+
+    <!-- Карточки -->
+    <div v-else style="display: flex; flex-wrap: wrap; gap: 20px;">
+      <VideoCard
+        v-for="video in store.videos"
+        :key="video.id"
+        :video="video"
+        @open="activeVideo = $event"
+      />
+    </div>
+
+    <VideoPlayerModal
+      v-if="activeVideo"
+      :video="activeVideo"
+      @close="activeVideo = null"
+    />
   </div>
 </template>

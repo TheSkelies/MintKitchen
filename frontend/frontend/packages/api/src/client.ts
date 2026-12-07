@@ -1,11 +1,13 @@
 import axios from 'axios';
 
-// TODO BACKEND: замени на реальный адрес бэкенда
+// Базовый адрес FastAPI-бэкенда (CORS настроен на localhost:5000–5005).
 export const BASE_URL = 'http://localhost:8000';
 
 export const client = axios.create({
   baseURL: BASE_URL,
-  timeout: 8000,
+  // 25 секунд: внешние рецепты переводятся на русский через Google Translate,
+  // и загрузка 10 карточек может занимать заметно больше 8 секунд.
+  timeout: 25000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -21,45 +23,14 @@ client.interceptors.request.use((config) => {
 });
 
 // ============================================================
-// FALLBACK НА СЛУЧАЙ ОТСУТСТВИЯ БЭКЕНДА
+// ОШИБКИ API
 // ============================================================
-// Пока бэкендер не поднял сервер, запросы будут падать с ERR_NETWORK.
-// Этот интерцептор возвращает пустой ответ, чтобы UI не ломался.
+// Раньше здесь был fallback-интерцептор, который на любую сетевую
+// ошибку возвращал пустые массивы и фейковые объекты. Из-за него
+// реальные ошибки бэкенда (включая 401/403 на /auth/*) скрывались,
+// а UI показывал несуществующие данные.
 //
-// TODO BACKEND: когда сервер заработает — УДАЛИ этот интерцептор.
+// Теперь ошибки пробрасываются в вызывающий код как есть:
+//   - сеть недоступна  → error.code === 'ERR_NETWORK'
+//   - 4xx/5xx          → error.response.status / error.response.data
 // ============================================================
-client.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (
-      error.code === 'ERR_NETWORK' ||
-      error.code === 'ECONNREFUSED' ||
-      error.message?.includes('Network Error')
-    ) {
-      console.warn('[MintKitchen] Бэкенд недоступен:', error.config?.url);
-
-      const method = error.config?.method?.toUpperCase();
-      const url = error.config?.url || '';
-
-      // Для GET — пустой массив
-      if (method === 'GET') {
-        return Promise.resolve({ data: [] as any });
-      }
-      // Для POST/PATCH — заглушка с id
-      if (method === 'POST' || method === 'PATCH') {
-        return Promise.resolve({
-          data: {
-            id: `local-${Date.now()}`,
-            product_name: 'Локальный продукт',
-            expires_at: new Date().toISOString().split('T')[0],
-            created_at: new Date().toISOString(),
-            user_id: 'local',
-          } as any,
-        });
-      }
-      // Для DELETE — пустой ответ
-      return Promise.resolve({ data: null as any });
-    }
-    return Promise.reject(error);
-  }
-);

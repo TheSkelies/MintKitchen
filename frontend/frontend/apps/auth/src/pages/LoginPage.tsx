@@ -26,7 +26,14 @@ export default function LoginPage({ onGoRegister, onSuccess }: Props) {
       setAuth(data.user, data.token);
       if (onSuccess) onSuccess();
     } catch (err: any) {
-      setError(err?.response?.data?.message || 'Не удалось войти');
+      const detail = err?.response?.data?.detail;
+      setError(
+        typeof detail === 'string'
+          ? detail
+          : err?.code === 'ERR_NETWORK'
+            ? 'Бэкенд недоступен. Проверьте, что сервер запущен на :8000.'
+            : err?.response?.data?.message || 'Не удалось войти'
+      );
     } finally {
       setLoading(false);
     }

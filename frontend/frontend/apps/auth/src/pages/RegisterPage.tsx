@@ -27,7 +27,14 @@ export default function RegisterPage({ onGoLogin, onSuccess }: Props) {
       setAuth(data.user, data.token);
       if (onSuccess) onSuccess();
     } catch (err: any) {
-      setError(err?.response?.data?.message || 'Не удалось зарегистрироваться');
+      const detail = err?.response?.data?.detail;
+      setError(
+        typeof detail === 'string'
+          ? detail
+          : err?.code === 'ERR_NETWORK'
+            ? 'Бэкенд недоступен. Проверьте, что сервер запущен на :8000.'
+            : err?.response?.data?.message || 'Не удалось зарегистрироваться'
+      );
     } finally {
       setLoading(false);
     }

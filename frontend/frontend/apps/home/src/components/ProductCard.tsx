@@ -63,12 +63,29 @@ export default function ProductCard({ product, selected, onToggleSelect, onEdit,
       </div>
 
       <div style={{
-        alignSelf: 'flex-start',
-        padding: '6px 12px', borderRadius: 999,
-        background: badgeColor, color: 'var(--mk-coffee)',
-        fontSize: 12, fontWeight: 600,
+        display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
       }}>
-        {daysLeft > 0 ? `${daysLeft} дн.` : 'истёк'}
+        <div style={{
+          alignSelf: 'flex-start',
+          padding: '6px 12px', borderRadius: 999,
+          background: badgeColor, color: 'var(--mk-coffee)',
+          fontSize: 12, fontWeight: 600,
+        }}>
+          {daysLeft > 0 ? `${daysLeft} дн.` : 'истёк'}
+        </div>
+
+        {product.warning && (
+          <span
+            title={product.warning}
+            style={{
+              padding: '6px 10px', borderRadius: 999,
+              background: '#FFE5E0', color: '#8B3A2E',
+              fontSize: 11, fontWeight: 700, cursor: 'help',
+            }}
+          >
+            ⚠️ Вне справочника
+          </span>
+        )}
       </div>
     </div>
   );

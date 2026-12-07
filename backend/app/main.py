@@ -2,7 +2,15 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.db import create_tables
-from app.routers import auth_router, products_router, recipes_router, favorites_router, system_router
+from app.routers import (
+    auth_router,
+    products_router,
+    ingredients_router,
+    recipes_router,
+    favorites_router,
+    system_router,
+    videos_router,
+)
 from app.services.matcher import match_product_with_ingredient
 
 app = FastAPI(
@@ -30,6 +38,9 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Браузер должен видеть заголовки пагинации, иначе JS не прочитает
+    # общее количество рецептов и не посчитает число страниц.
+    expose_headers=["X-Total-Count", "X-Limit", "X-Offset"],
 )
 
 
@@ -51,6 +62,8 @@ app.include_router(system_router)
 app.include_router(auth_router)
 app.include_router(recipes_router)
 app.include_router(products_router)
+app.include_router(ingredients_router)
 app.include_router(favorites_router)
+app.include_router(videos_router)
 
 __all__ = ["app", "match_product_with_ingredient"]

@@ -95,8 +95,30 @@ def get_matching_suggestions(
     prioritize_expiring: bool = False,
     min_match_ratio: float = 0.0,
     limit: int = 20,
+    offset: int = 0,
 ) -> list[RecipeSuggestionItem]:
-    """Поиск рецептов по продуктам пользователя."""
+    """Поиск рецептов по продуктам пользователя (пагинация ``limit``/``offset``).
+
+    Общее количество подходящих рецептов доступно через
+    ``rank_matching_suggestions`` — роутер отдаёт его в ``X-Total-Count``.
+    """
+    ranked = rank_matching_suggestions(
+        available_products=available_products,
+        db=db,
+        prioritize_expiring=prioritize_expiring,
+        min_match_ratio=min_match_ratio,
+    )
+    start = max(0, offset)
+    return ranked[start : start + max(0, limit)]
+
+
+def rank_matching_suggestions(
+    available_products: Sequence[UserProduct],
+    db: Session,
+    prioritize_expiring: bool = False,
+    min_match_ratio: float = 0.0,
+) -> list[RecipeSuggestionItem]:
+    """Все подходящие рецепты, отсортированные по релевантности (без среза)."""
     query = select(Recipe).options(
         selectinload(Recipe.steps),
         selectinload(Recipe.ingredients).selectinload(RecipeIngredient.ingredient).selectinload(Ingredient.synonyms),
@@ -161,7 +183,7 @@ def get_matching_suggestions(
             return (-item.match_ratio, -item.matched_count, days_to_exp)
         suggestions.sort(key=match_sort_key)
 
-    return suggestions[:limit]
+    return suggestions
 
 
 def search_recipes_by_ingredients(
@@ -170,9 +192,31 @@ def search_recipes_by_ingredients(
     prioritize_expiring: bool = False,
     min_match_ratio: float = 0.0,
     limit: int = 20,
+    offset: int = 0,
 ) -> list[RecipeSuggestionItem]:
+    """Поиск по названиям ингредиентов (пагинация ``limit``/``offset``).
+
+    Общее количество подходящих рецептов доступно через
+    ``rank_recipes_by_ingredients`` — роутер отдаёт его в ``X-Total-Count``.
     """
-    Поиск рецептов по списку названий ингредиентов.
+    ranked = rank_recipes_by_ingredients(
+        ingredient_names=ingredient_names,
+        db=db,
+        prioritize_expiring=prioritize_expiring,
+        min_match_ratio=min_match_ratio,
+    )
+    start = max(0, offset)
+    return ranked[start : start + max(0, limit)]
+
+
+def rank_recipes_by_ingredients(
+    ingredient_names: list[str],
+    db: Session,
+    prioritize_expiring: bool = False,
+    min_match_ratio: float = 0.0,
+) -> list[RecipeSuggestionItem]:
+    """Все рецепты, подходящие по ингредиентам, в порядке релевантности.
+
     Лемматизирует и сравнивает — «яйцо» и «яйца» совпадут.
     """
     if not ingredient_names:
@@ -233,4 +277,5 @@ def search_recipes_by_ingredients(
             return (-item.match_ratio, -item.matched_count)
         suggestions.sort(key=match_sort_key)
 
-    return suggestions[:limit]
+    return suggestions
+

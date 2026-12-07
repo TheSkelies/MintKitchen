@@ -86,3 +86,37 @@ def import_recipes(
 
 def _non_empty_strings(values: Iterable[Any]) -> Iterable[str]:
     return (value.strip().lower() for value in values if isinstance(value, str) and value.strip())
+
+
+
+if __name__ == "__main__":
+    import json
+    import os
+    from sqlalchemy.orm import sessionmaker
+    # Скорее всего, у вас в app.db есть engine или SessionLocal. 
+    # Если SessionLocal нет, импортируйте engine:
+    from app.db import SessionLocal 
+    
+    # 1. Укажите путь к вашему JSON файлу
+    json_file_path = "final_recipes_ru.json" # Замените на реальное имя файла
+    
+    if not os.path.exists(json_file_path):
+        print(f"Ошибка: Файл {json_file_path} не найден!")
+    else:
+        # 2. Читаем JSON
+        with open(json_file_path, "r", encoding="utf-8") as f:
+            payload = json.load(f)
+
+        # 3. Открываем сессию и запускаем импорт
+        print("Начинаю импорт...")
+        with SessionLocal() as session:
+            try:
+                # Вызываем вашу функцию
+                result = import_recipes(session, payload, on_conflict="overwrite")
+                
+                # 4. Выводим результат
+                print("Импорт успешно завершен!")
+                print(result)
+            except Exception as e:
+                session.rollback()
+                print(f"Произошла ошибка при импорте: {e}")
