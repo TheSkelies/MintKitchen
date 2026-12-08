@@ -17,8 +17,7 @@ export default function ProductCard({ product, selected, onToggleSelect, onEdit,
   const badgeColor = isExpiringSoon ? 'var(--mk-blue)' : 'var(--mk-mint)';
 
   return (
-    <div style={{
-      width: 320, height: 180,
+    <div className="mk-product-card" style={{
       background: 'white', borderRadius: 20,
       border: selected ? '2px solid var(--mk-coffee)' : '1px solid var(--mk-border)',
       padding: 22,
