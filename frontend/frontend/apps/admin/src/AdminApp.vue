@@ -5,8 +5,11 @@ import {
   videosApi,
   categoriesApi,
   authApi,
+  submissionsApi,
   type Category,
   type VideoRecipe,
+  type RecipeSubmission,
+  type SubmissionStatus,
 } from '@mintkitchen/api';
 
 // ============================================================
@@ -22,6 +25,7 @@ const accessError = ref('');
 const categories = ref<Category[]>([]);
 const newCategoryName = ref('');
 const creatingCategory = ref(false);
+const deletingCategoryId = ref<string | null>(null);
 const categoryError = ref<string | null>(null);
 const categorySuccess = ref<string | null>(null);
 
@@ -42,7 +46,38 @@ const listCategoryId = ref('');
 const videos = ref<VideoRecipe[]>([]);
 const videosLoading = ref(false);
 const videosError = ref<string | null>(null);
+const videosSuccess = ref<string | null>(null);
 const deletingId = ref<string | null>(null);
+
+// ============================================================
+// Редактирование видео-рецепта (модалка)
+// ============================================================
+const editingVideo = ref<VideoRecipe | null>(null);
+const editForm = ref({ title: '', categoryId: '', videoUrl: '' });
+const savingEdit = ref(false);
+const editError = ref<string | null>(null);
+
+// ============================================================
+// Заявки пользователей на рецепты (модерация)
+// ============================================================
+const submissions = ref<RecipeSubmission[]>([]);
+const submissionsLoading = ref(false);
+const submissionsError = ref<string | null>(null);
+const submissionsSuccess = ref<string | null>(null);
+const submissionFilter = ref<'all' | SubmissionStatus>('pending');
+const submissionComments = ref<Record<string, string>>({});
+const moderatingId = ref<string | null>(null);
+
+const submissionStatusLabels: Record<string, string> = {
+  pending: 'На проверке',
+  approved: 'Одобрено',
+  rejected: 'Отклонено',
+};
+const submissionStatusColors: Record<string, { bg: string; color: string }> = {
+  pending: { bg: 'var(--mk-blue-soft)', color: 'var(--mk-coffee)' },
+  approved: { bg: 'var(--mk-mint-soft)', color: 'var(--mk-coffee)' },
+  rejected: { bg: '#FFE5E0', color: '#8B3A2E' },
+};
 
 // ============================================================
 // Состояние импорта JSON
@@ -116,6 +151,7 @@ const loadCategories = async () => {
 
 const loadVideos = async () => {
   videosError.value = null;
+  videosSuccess.value = null;
   if (!listCategoryId.value) {
     videos.value = [];
     return;
@@ -190,6 +226,44 @@ const createCategory = async () => {
 };
 
 // ============================================================
+// Удаление категории: DELETE /video-categories/{id}
+// ============================================================
+const removeCategory = async (category: Category) => {
+  if (deletingCategoryId.value) return;
+  const confirmed = window.confirm(
+    `Удалить категорию «${category.name}»? Вместе с ней будут удалены все видео этой категории.`
+  );
+  if (!confirmed) return;
+
+  deletingCategoryId.value = category.id;
+  categoryError.value = null;
+  categorySuccess.value = null;
+
+  try {
+    await categoriesApi.deleteCategory(category.id);
+    categories.value = categories.value.filter((item) => item.id !== category.id);
+
+    // Не оставляем формы на удалённой категории.
+    if (selectedCategoryId.value === category.id) {
+      selectedCategoryId.value = categories.value[0]?.id ?? '';
+    }
+    if (listCategoryId.value === category.id) {
+      listCategoryId.value = categories.value[0]?.id ?? '';
+    }
+    if (editingVideo.value && editingVideo.value.categoryId === category.id) {
+      closeEdit();
+    }
+
+    categorySuccess.value = `Категория «${category.name}» удалена вместе со своими видео`;
+    await loadVideos();
+  } catch (e: any) {
+    categoryError.value = getApiError(e, 'Не удалось удалить категорию');
+  } finally {
+    deletingCategoryId.value = null;
+  }
+};
+
+// ============================================================
 // Создание видео-рецепта: POST /video-recipes
 // ============================================================
 const submitVideo = async () => {
@@ -246,15 +320,115 @@ const removeVideo = async (video: VideoRecipe) => {
   }
 };
 
+// ============================================================
+// Редактирование видео-рецепта: PATCH /video-recipes/{id}
+// ============================================================
+const openEdit = (video: VideoRecipe) => {
+  editingVideo.value = video;
+  editForm.value = {
+    title: video.title,
+    categoryId: video.categoryId,
+    videoUrl: video.videoUrl,
+  };
+  editError.value = null;
+};
+
+const closeEdit = () => {
+  if (savingEdit.value) return;
+  editingVideo.value = null;
+  editError.value = null;
+};
+
+const saveEdit = async () => {
+  const video = editingVideo.value;
+  if (!video || savingEdit.value) return;
+
+  const title = editForm.value.title.trim();
+  const videoUrl = editForm.value.videoUrl.trim();
+
+  if (!title || !videoUrl || !editForm.value.categoryId) {
+    editError.value = 'Заполните название, категорию и ссылку на видео';
+    return;
+  }
+
+  savingEdit.value = true;
+  editError.value = null;
+
+  try {
+    await videosApi.updateVideo(video.id, {
+      title,
+      categoryId: editForm.value.categoryId,
+      videoUrl,
+    });
+    editingVideo.value = null;
+    // Видео могло переехать в другую категорию — обновляем списки.
+    await loadVideos();
+    await loadCategories();
+    videosSuccess.value = `Видео «${title}» обновлено`;
+  } catch (e: any) {
+    editError.value = getApiError(e, 'Не удалось сохранить изменения');
+  } finally {
+    savingEdit.value = false;
+  }
+};
+
+// ============================================================
+// Заявки пользователей: загрузка и модерация
+// ============================================================
+const loadSubmissions = async () => {
+  submissionsLoading.value = true;
+  submissionsError.value = null;
+  try {
+    const params = submissionFilter.value === 'all'
+      ? {}
+      : { status: submissionFilter.value };
+    submissions.value = await submissionsApi.getAll(params);
+  } catch (e: any) {
+    submissions.value = [];
+    submissionsError.value = getApiError(e, 'Не удалось загрузить заявки');
+  } finally {
+    submissionsLoading.value = false;
+  }
+};
+
+const changeSubmissionFilter = async (filter: 'all' | SubmissionStatus) => {
+  submissionFilter.value = filter;
+  submissionsSuccess.value = null;
+  await loadSubmissions();
+};
+
+const moderateSubmission = async (submission: RecipeSubmission, status: 'approved' | 'rejected') => {
+  if (moderatingId.value) return;
+  moderatingId.value = submission.id;
+  submissionsError.value = null;
+  submissionsSuccess.value = null;
+  try {
+    const updated = await submissionsApi.moderate(submission.id, {
+      status,
+      adminComment: submissionComments.value[submission.id]?.trim() || undefined,
+    });
+    submissions.value = submissions.value.map((s) => (s.id === updated.id ? updated : s));
+    submissionsSuccess.value =
+      status === 'approved'
+        ? `Заявка «${updated.title}» одобрена`
+        : `Заявка «${updated.title}» отклонена`;
+  } catch (e: any) {
+    submissionsError.value = getApiError(e, 'Не удалось обработать заявку');
+  } finally {
+    moderatingId.value = null;
+  }
+};
+
 onMounted(async () => {
   if (!(await checkAccess())) return;
   await loadCategories();
   await loadVideos();
+  await loadSubmissions();
 });
 </script>
 
 <template>
-  <div style="padding: 48px; display: flex; flex-direction: column; gap: 28px;">
+  <div class="mk-page" style="display: flex; flex-direction: column; gap: 28px;">
     <div
       v-if="checkingAccess"
       style="padding: 32px; border-radius: 20px; background: white; border: 1px solid var(--mk-border); color: var(--mk-muted); font-size: 15px;"
@@ -282,9 +456,160 @@ onMounted(async () => {
     </div>
 
     <!-- ============================================================
+         Секция 0: Заявки пользователей на модерацию
+    ============================================================ -->
+    <div class="mk-panel" style="background: white; border-radius: 20px; border: 1px solid var(--mk-border); display: flex; flex-direction: column; gap: 14px;">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap;">
+        <div>
+          <div style="font-size: 18px; font-weight: 700; color: var(--mk-coffee);">
+            📩 Заявки пользователей
+          </div>
+          <div style="font-size: 13px; color: var(--mk-muted); margin-top: 4px;">
+            GET /recipe-submissions · одобрение публикует рецепт, отклонение — нет
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+          <button
+            @click="changeSubmissionFilter('pending')"
+            :style="{
+              padding: '8px 14px', borderRadius: '10px', fontSize: '13px', fontWeight: 600, cursor: 'pointer',
+              border: '1px solid ' + (submissionFilter === 'pending' ? 'var(--mk-coffee)' : 'var(--mk-border)'),
+              background: submissionFilter === 'pending' ? 'var(--mk-mint)' : 'white', color: 'var(--mk-coffee)',
+            }"
+          >
+            На проверке
+          </button>
+          <button
+            @click="changeSubmissionFilter('approved')"
+            :style="{
+              padding: '8px 14px', borderRadius: '10px', fontSize: '13px', fontWeight: 600, cursor: 'pointer',
+              border: '1px solid ' + (submissionFilter === 'approved' ? 'var(--mk-coffee)' : 'var(--mk-border)'),
+              background: submissionFilter === 'approved' ? 'var(--mk-mint)' : 'white', color: 'var(--mk-coffee)',
+            }"
+          >
+            Одобренные
+          </button>
+          <button
+            @click="changeSubmissionFilter('rejected')"
+            :style="{
+              padding: '8px 14px', borderRadius: '10px', fontSize: '13px', fontWeight: 600, cursor: 'pointer',
+              border: '1px solid ' + (submissionFilter === 'rejected' ? 'var(--mk-coffee)' : 'var(--mk-border)'),
+              background: submissionFilter === 'rejected' ? 'var(--mk-mint)' : 'white', color: 'var(--mk-coffee)',
+            }"
+          >
+            Отклонённые
+          </button>
+          <button
+            @click="changeSubmissionFilter('all')"
+            :style="{
+              padding: '8px 14px', borderRadius: '10px', fontSize: '13px', fontWeight: 600, cursor: 'pointer',
+              border: '1px solid ' + (submissionFilter === 'all' ? 'var(--mk-coffee)' : 'var(--mk-border)'),
+              background: submissionFilter === 'all' ? 'var(--mk-mint)' : 'white', color: 'var(--mk-coffee)',
+            }"
+          >
+            Все
+          </button>
+        </div>
+      </div>
+
+      <div v-if="submissionsSuccess" style="padding: 14px 16px; border-radius: 12px; background: var(--mk-mint-soft); color: var(--mk-coffee); font-size: 14px;">
+        ✅ {{ submissionsSuccess }}
+      </div>
+      <div v-if="submissionsError" style="padding: 14px 16px; border-radius: 12px; background: #FFE0E0; color: #B00020; font-size: 14px;">
+        ❌ {{ submissionsError }}
+      </div>
+
+      <div v-if="submissionsLoading" style="font-size: 14px; color: var(--mk-muted);">Загружаем заявки...</div>
+      <div v-else-if="!submissions.length" style="font-size: 14px; color: var(--mk-muted);">
+        Заявок в этой категории нет.
+      </div>
+      <div v-else style="display: flex; flex-direction: column; gap: 12px; max-height: 560px; overflow-y: auto;">
+        <div
+          v-for="s in submissions"
+          :key="s.id"
+          style="padding: 16px; border: 1px solid var(--mk-border); border-radius: 14px; background: var(--mk-bg-blue); display: flex; flex-direction: column; gap: 10px;"
+        >
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
+            <div style="min-width: 0;">
+              <div style="font-size: 16px; font-weight: 700; color: var(--mk-coffee); word-break: break-word;">{{ s.title }}</div>
+              <div style="font-size: 12px; color: var(--mk-muted); margin-top: 2px;">
+                Заявка #{{ s.id }} · {{ s.createdAt.substring(0, 10) }}
+              </div>
+            </div>
+            <span
+              :style="{
+                padding: '4px 12px', borderRadius: '999px', fontSize: '12px', fontWeight: 700, whiteSpace: 'nowrap',
+                background: (submissionStatusColors[s.status] || submissionStatusColors.pending).bg,
+                color: (submissionStatusColors[s.status] || submissionStatusColors.pending).color,
+              }"
+            >
+              {{ submissionStatusLabels[s.status] || s.status }}
+            </span>
+          </div>
+
+          <div v-if="s.description" style="font-size: 14px; color: var(--mk-coffee); line-height: 1.5; white-space: pre-line;">
+            {{ s.description }}
+          </div>
+
+          <div v-if="s.ingredientsText" style="font-size: 13px; color: var(--mk-coffee); line-height: 1.5;">
+            <b>Ингредиенты:</b>
+            <div style="white-space: pre-line;">{{ s.ingredientsText }}</div>
+          </div>
+
+          <div v-if="s.instructionsText" style="font-size: 13px; color: var(--mk-coffee); line-height: 1.5;">
+            <b>Шаги:</b>
+            <div style="white-space: pre-line;">{{ s.instructionsText }}</div>
+          </div>
+
+          <a
+            v-if="s.videoUrl"
+            :href="s.videoUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            style="font-size: 12px; color: var(--mk-muted); word-break: break-all;"
+          >
+            🎬 {{ s.videoUrl }}
+          </a>
+
+          <div v-if="s.adminComment" style="font-size: 13px; color: #8B3A2E;">
+            Комментарий модератора: {{ s.adminComment }}
+          </div>
+
+          <textarea
+            v-model="submissionComments[s.id]"
+            rows="2"
+            placeholder="Комментарий модератора (необязательно)"
+            style="width: 100%; padding: 10px 12px; border: 1px solid var(--mk-border); border-radius: 10px; background: white; color: var(--mk-coffee); font-size: 13px; resize: vertical; box-sizing: border-box;"
+          ></textarea>
+
+          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <button
+              @click="moderateSubmission(s, 'approved')"
+              :disabled="moderatingId === s.id"
+              style="padding: 10px 18px; border: none; border-radius: 10px; background: var(--mk-mint); color: var(--mk-coffee); font-size: 13px; font-weight: 700;"
+              :style="{ opacity: moderatingId === s.id ? 0.6 : 1, cursor: moderatingId === s.id ? 'wait' : 'pointer' }"
+            >
+              ✅ Одобрить
+            </button>
+            <button
+              @click="moderateSubmission(s, 'rejected')"
+              :disabled="moderatingId === s.id"
+              style="padding: 10px 18px; border: 1px solid #F3C6C6; border-radius: 10px; background: #FFF4F4; color: #B00020; font-size: 13px; font-weight: 700;"
+              :style="{ opacity: moderatingId === s.id ? 0.6 : 1, cursor: moderatingId === s.id ? 'wait' : 'pointer' }"
+            >
+              ❌ Отклонить
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- ============================================================
          Секция 1: Импорт рецептов из JSON
     ============================================================ -->
-    <div style="background: white; border-radius: 20px; padding: 28px; border: 1px solid var(--mk-border); display: flex; flex-direction: column; gap: 16px;">
+    <div class="mk-panel" style="background: white; border-radius: 20px; border: 1px solid var(--mk-border); display: flex; flex-direction: column; gap: 16px;">
       <div style="display: flex; justify-content: space-between; align-items: center;">
         <div>
           <div style="font-size: 18px; font-weight: 700; color: var(--mk-coffee);">
@@ -382,13 +707,13 @@ onMounted(async () => {
     <!-- ============================================================
          Секция 2: Создание категории видео
     ============================================================ -->
-    <div style="background: white; border-radius: 20px; padding: 28px; border: 1px solid var(--mk-border); display: flex; flex-direction: column; gap: 14px;">
+    <div class="mk-panel" style="background: white; border-radius: 20px; border: 1px solid var(--mk-border); display: flex; flex-direction: column; gap: 14px;">
       <div>
         <div style="font-size: 18px; font-weight: 700; color: var(--mk-coffee);">
           🗂 Категории видео
         </div>
         <div style="font-size: 13px; color: var(--mk-muted); margin-top: 4px;">
-          POST /video-categories · создание доступно только администратору
+          POST /video-categories · DELETE /video-categories/{id} · доступно только администратору
         </div>
       </div>
 
@@ -423,14 +748,26 @@ onMounted(async () => {
         ❌ {{ categoryError }}
       </div>
 
-      <div v-if="categories.length" style="display: flex; flex-wrap: wrap; gap: 8px;">
-        <span
+      <div v-if="categories.length" style="display: flex; flex-direction: column; gap: 8px;">
+        <div
           v-for="c in categories"
           :key="c.id"
-          style="padding: 7px 14px; border-radius: 999px; background: var(--mk-bg-blue); color: var(--mk-coffee); font-size: 13px; border: 1px solid var(--mk-border);"
+          style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--mk-border); border-radius: 12px; background: var(--mk-bg-blue);"
         >
-          {{ c.name }} · id {{ c.id }}
-        </span>
+          <span style="font-size: 14px; font-weight: 600; color: var(--mk-coffee); min-width: 0; overflow-wrap: anywhere;">
+            {{ c.name }}
+            <span style="font-weight: 400; color: var(--mk-muted);">· id {{ c.id }}</span>
+          </span>
+          <button
+            @click="removeCategory(c)"
+            :disabled="deletingCategoryId === c.id"
+            :title="`Удалить категорию «${c.name}» вместе со всеми её видео`"
+            style="flex-shrink: 0; padding: 9px 16px; border: 1px solid #F3C6C6; border-radius: 10px; background: #FFF4F4; color: #B00020; font-size: 13px; font-weight: 600;"
+            :style="{ opacity: deletingCategoryId === c.id ? 0.6 : 1, cursor: deletingCategoryId === c.id ? 'wait' : 'pointer' }"
+          >
+            {{ deletingCategoryId === c.id ? 'Удаляем...' : 'Удалить' }}
+          </button>
+        </div>
       </div>
       <div v-else style="font-size: 13px; color: var(--mk-muted);">
         Категорий пока нет — создайте первую, чтобы добавлять видео.
@@ -440,7 +777,7 @@ onMounted(async () => {
     <!-- ============================================================
          Секция 3: Добавление видео-рецепта
     ============================================================ -->
-    <div style="background: white; border-radius: 20px; padding: 28px; border: 1px solid var(--mk-border); display: flex; flex-direction: column; gap: 14px;">
+    <div class="mk-panel" style="background: white; border-radius: 20px; border: 1px solid var(--mk-border); display: flex; flex-direction: column; gap: 14px;">
       <div>
         <div style="font-size: 18px; font-weight: 700; color: var(--mk-coffee);">
           🎬 Добавить видео-рецепт
@@ -511,14 +848,14 @@ onMounted(async () => {
     <!-- ============================================================
          Секция 4: Видео выбранной категории + удаление
     ============================================================ -->
-    <div style="background: white; border-radius: 20px; padding: 28px; border: 1px solid var(--mk-border); display: flex; flex-direction: column; gap: 14px;">
+    <div class="mk-panel" style="background: white; border-radius: 20px; border: 1px solid var(--mk-border); display: flex; flex-direction: column; gap: 14px;">
       <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap;">
         <div>
           <div style="font-size: 18px; font-weight: 700; color: var(--mk-coffee);">
             📚 Видео в категории
           </div>
           <div style="font-size: 13px; color: var(--mk-muted); margin-top: 4px;">
-            GET /video-recipes?category_id=…&amp;limit=50 · удаление через DELETE /video-recipes/{id}
+            GET /video-recipes?category_id=…&amp;limit=50 · PATCH /video-recipes/{id} · DELETE /video-recipes/{id}
           </div>
         </div>
 
@@ -549,6 +886,12 @@ onMounted(async () => {
       >
         ❌ {{ videosError }}
       </div>
+      <div
+        v-if="videosSuccess"
+        style="padding: 14px 16px; border-radius: 12px; background: var(--mk-mint-soft); color: var(--mk-coffee); font-size: 14px;"
+      >
+        ✅ {{ videosSuccess }}
+      </div>
       <div v-else-if="videosLoading" style="font-size: 14px; color: var(--mk-muted);">
         Загружаем видео...
       </div>
@@ -559,29 +902,131 @@ onMounted(async () => {
         <div
           v-for="video in videos"
           :key="video.id"
-          style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--mk-border); border-radius: 12px; background: var(--mk-bg-blue);"
+          style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--mk-border); border-radius: 12px; background: var(--mk-bg-blue);"
         >
-          <div style="min-width: 0;">
-            <div style="font-size: 14px; font-weight: 600; color: var(--mk-coffee); overflow: hidden; text-overflow: ellipsis;">
+          <div style="min-width: 0; flex: 1 1 200px;">
+            <div style="font-size: 14px; font-weight: 600; color: var(--mk-coffee); overflow-wrap: anywhere; word-break: break-word;">
               {{ video.title }}
             </div>
             <a
               :href="video.videoUrl"
               target="_blank"
               rel="noopener noreferrer"
-              style="font-size: 12px; color: var(--mk-muted); word-break: break-all;"
+              style="font-size: 12px; color: var(--mk-muted); overflow-wrap: anywhere; word-break: break-word;"
             >
               {{ video.videoUrl }}
             </a>
           </div>
+          <div style="display: flex; gap: 8px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end;">
+            <button
+              @click="openEdit(video)"
+              :disabled="savingEdit"
+              style="padding: 9px 16px; border: 1px solid var(--mk-border); border-radius: 10px; background: var(--mk-mint-soft); color: var(--mk-coffee); font-size: 13px; font-weight: 600;"
+              :style="{ opacity: savingEdit ? 0.6 : 1, cursor: savingEdit ? 'wait' : 'pointer' }"
+            >
+              ✏️ Редактировать
+            </button>
+            <button
+              @click="removeVideo(video)"
+              :disabled="deletingId === video.id"
+              style="padding: 9px 16px; border: 1px solid #F3C6C6; border-radius: 10px; background: #FFF4F4; color: #B00020; font-size: 13px; font-weight: 600;"
+              :style="{ opacity: deletingId === video.id ? 0.6 : 1, cursor: deletingId === video.id ? 'wait' : 'pointer' }"
+            >
+              {{ deletingId === video.id ? 'Удаляем...' : 'Удалить' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============================================================
+         Модалка редактирования видео-рецепта
+    ============================================================ -->
+    <div
+      v-if="editingVideo"
+      class="mk-modal-overlay"
+      style="position: fixed; inset: 0; background: rgba(80,55,53,0.4); display: flex; align-items: center; justify-content: center; z-index: 1000;"
+      @click.self="closeEdit"
+    >
+      <div
+        class="mk-modal"
+        style="width: 520px; max-width: 95vw; max-height: 92vh; overflow-y: auto; background: white; border-radius: 24px; box-shadow: 0 24px 60px rgba(105,77,75,0.22);"
+      >
+        <div
+          class="mk-modal-header"
+          style="background: var(--mk-coffee); color: white; display: flex; justify-content: space-between; align-items: center; gap: 12px;"
+        >
+          <div style="font-size: 20px; font-weight: 700; min-width: 0; overflow-wrap: anywhere;">
+            ✏️ Редактировать видео
+          </div>
           <button
-            @click="removeVideo(video)"
-            :disabled="deletingId === video.id"
-            style="flex-shrink: 0; padding: 9px 16px; border: 1px solid #F3C6C6; border-radius: 10px; background: #FFF4F4; color: #B00020; font-size: 13px; font-weight: 600;"
-            :style="{ opacity: deletingId === video.id ? 0.6 : 1, cursor: deletingId === video.id ? 'wait' : 'pointer' }"
+            @click="closeEdit"
+            style="width: 36px; height: 36px; flex-shrink: 0; border-radius: 18px; border: none; background: var(--mk-mint); color: var(--mk-coffee); font-weight: 700; cursor: pointer;"
           >
-            {{ deletingId === video.id ? 'Удаляем...' : 'Удалить' }}
+            ✕
           </button>
+        </div>
+
+        <div class="mk-modal-body" style="display: flex; flex-direction: column; gap: 14px;">
+          <div>
+            <label style="font-size: 13px; font-weight: 600; color: var(--mk-coffee);">Название</label>
+            <input
+              v-model="editForm.title"
+              :disabled="savingEdit"
+              placeholder="Куриный суп"
+              style="width: 100%; height: 48px; margin-top: 6px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--mk-border); background: var(--mk-bg-blue); color: var(--mk-coffee); font-size: 14px; box-sizing: border-box;"
+            />
+          </div>
+
+          <div>
+            <label style="font-size: 13px; font-weight: 600; color: var(--mk-coffee);">Категория</label>
+            <select
+              v-model="editForm.categoryId"
+              :disabled="savingEdit || !categories.length"
+              style="width: 100%; height: 48px; margin-top: 6px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--mk-border); background: var(--mk-bg-blue); color: var(--mk-coffee); font-size: 14px; box-sizing: border-box;"
+            >
+              <option v-if="!categories.length" value="">Нет категорий</option>
+              <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
+            </select>
+          </div>
+
+          <div>
+            <label style="font-size: 13px; font-weight: 600; color: var(--mk-coffee);">Ссылка на видео</label>
+            <input
+              v-model="editForm.videoUrl"
+              type="url"
+              :disabled="savingEdit"
+              placeholder="https://youtube.com/watch?v=..."
+              style="width: 100%; height: 48px; margin-top: 6px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--mk-border); background: var(--mk-bg-blue); color: var(--mk-coffee); font-size: 14px; box-sizing: border-box; overflow-wrap: anywhere;"
+            />
+          </div>
+
+          <div
+            v-if="editError"
+            role="alert"
+            style="padding: 14px 16px; border-radius: 12px; background: #FFE0E0; color: #B00020; font-size: 14px;"
+          >
+            ⚠️ {{ editError }}
+          </div>
+
+          <div style="display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap;">
+            <button
+              @click="closeEdit"
+              :disabled="savingEdit"
+              style="padding: 12px 24px; border-radius: 12px; border: 1px solid var(--mk-border); background: white; color: var(--mk-coffee); font-size: 15px; cursor: pointer;"
+              :style="{ opacity: savingEdit ? 0.6 : 1, cursor: savingEdit ? 'wait' : 'pointer' }"
+            >
+              Отмена
+            </button>
+            <button
+              @click="saveEdit"
+              :disabled="savingEdit"
+              style="padding: 12px 24px; border-radius: 12px; border: none; background: var(--mk-mint); color: var(--mk-coffee); font-size: 15px; font-weight: 700;"
+              :style="{ opacity: savingEdit ? 0.6 : 1, cursor: savingEdit ? 'wait' : 'pointer' }"
+            >
+              {{ savingEdit ? 'Сохраняем…' : 'Сохранить' }}
+            </button>
+          </div>
         </div>
       </div>
     </div>
