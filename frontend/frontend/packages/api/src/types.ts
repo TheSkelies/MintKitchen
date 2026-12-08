@@ -137,6 +137,69 @@ export interface ExternalRecipe {
   ingredients: ExternalRecipeIngredient[];
 }
 
+// ---------- Умный список покупок ----------
+// Контракт бэкенда (FastAPI):
+//   GET    /shopping-list                        → ShoppingItemRead[]
+//   POST   /shopping-list { name, amount, unit }  → ShoppingItemRead[]
+//   POST   /shopping-list { items: [...] }        → ShoppingItemRead[]
+//   PATCH  /shopping-list/{id} { is_bought }      → ShoppingItemRead
+//   DELETE /shopping-list/{id}                    → { ok, deleted_item_id }
+//   POST   /shopping-list/move-bought-to-fridge   → { ok, moved }
+export interface ShoppingItem {
+  id: string;
+  userId: string;
+  name: string;
+  amount: number;
+  unit: string;
+  isBought: boolean;
+  createdAt: string; // ISO 8601
+}
+
+export interface ShoppingItemInput {
+  name: string;
+  amount?: number;
+  unit?: string;
+}
+
+export interface MoveBoughtToFridgeResult {
+  ok: boolean;
+  moved: number;
+}
+
+// ---------- Заявки на рецепты (модерация) ----------
+// Контракт бэкенда (FastAPI):
+//   POST  /recipe-submissions         → RecipeSubmissionRead
+//   GET   /recipe-submissions/my      → RecipeSubmissionRead[]
+//   GET   /recipe-submissions?status  → RecipeSubmissionRead[]   (admin)
+//   PATCH /recipe-submissions/{id}    → RecipeSubmissionRead     (admin)
+export type SubmissionStatus = 'pending' | 'approved' | 'rejected';
+
+export interface RecipeSubmission {
+  id: string;
+  userId: string;
+  title: string;
+  description?: string | null;
+  ingredientsText?: string | null;
+  instructionsText?: string | null;
+  videoUrl?: string | null;
+  status: SubmissionStatus;
+  adminComment?: string | null;
+  createdAt: string; // ISO 8601
+}
+
+export interface RecipeSubmissionInput {
+  title: string;
+  description?: string;
+  ingredientsText?: string;
+  instructionsText?: string;
+  videoUrl?: string;
+}
+
+export interface RecipeSubmissionModeration {
+  status: 'approved' | 'rejected';
+  adminComment?: string;
+}
+
 // ---------- Общие ответы ----------
 export interface ApiError {
   message: string;
