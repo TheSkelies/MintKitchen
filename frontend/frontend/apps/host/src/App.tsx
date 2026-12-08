@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Link, useLocation, useNavigate, Navigate } from 'react-router-dom';
 import LazyVueApp from './LazyVueApp';
 import { getSession } from './session';
@@ -10,14 +10,18 @@ const loadRecipes = () => import('recipes/mount');
 const loadExternalRecipes = () => import('recipes/mountExternal');
 const loadVideo = () => import('video/mount');
 const loadAdmin = () => import('admin/mount');
+const loadQr = () => import('home/mountQr');
+const loadShopping = () => import('home/mountShopping');
 
-function Sidebar() {
+function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const location = useLocation();
   const navigate = useNavigate();
   const session = getSession();
 
   const navItems = [
     { path: '/', icon: '🏠', label: 'Продукты' },
+    { path: '/qr-scanner', icon: '📷', label: 'Сканер QR' },
+    { path: '/shopping-list', icon: '🛒', label: 'Список покупок' },
     { path: '/recipes', icon: '📝', label: 'Рецепты' },
     { path: '/external-recipes', icon: '🌍', label: 'Доп. рецепты' },
     { path: '/video', icon: '🎬', label: 'Видео' },
@@ -26,11 +30,7 @@ function Sidebar() {
   ].filter((item) => item.path !== '/admin' || session.isAdmin);
 
   return (
-    <aside style={{
-      width: 260, minHeight: '100vh', background: 'var(--mk-mint)',
-      padding: '32px 20px', display: 'flex', flexDirection: 'column',
-      gap: 8, flexShrink: 0,
-    }}>
+    <aside className="mk-sidebar">
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
         <span style={{ fontSize: 22 }}>🌿</span>
         <span style={{ fontSize: 19, fontWeight: 700, color: 'var(--mk-coffee)' }}>MintKitchen</span>
@@ -45,6 +45,7 @@ function Sidebar() {
         return (
           <Link
             key={item.path} to={item.path}
+            onClick={onNavigate}
             style={{
               display: 'flex', alignItems: 'center', gap: 12,
               padding: '12px 16px', borderRadius: 14, textDecoration: 'none',
@@ -63,6 +64,7 @@ function Sidebar() {
 
       <button
         onClick={() => {
+          if (onNavigate) onNavigate();
           localStorage.removeItem('mk_token');
           localStorage.removeItem('mk_user');
           navigate('/login');
@@ -130,11 +132,66 @@ function AdminGuard({ children }: { children: React.ReactNode }) {
 }
 
 function WithSidebar({ children }: { children: React.ReactNode }) {
+  const location = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // Автозакрытие выдвижного меню при смене маршрута
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname]);
+
+  // Блокируем прокрутку страницы, пока открыт drawer
+  useEffect(() => {
+    if (!menuOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [menuOpen]);
+
+  const closeMenu = () => setMenuOpen(false);
+
   return (
-    <div style={{ display: 'flex', minHeight: '100vh' }}>
+    <div className="mk-shell">
       <Sidebar />
-      <div style={{ width: 8, background: 'var(--mk-coffee)', flexShrink: 0 }} />
-      <main style={{ flex: 1, minHeight: '100vh', overflow: 'auto' }}>{children}</main>
+      <div className="mk-shell-divider" />
+
+      <div className="mk-shell-content">
+        {/* Компактная мобильная шапка с бургером */}
+        <header className="mk-mobile-header">
+          <Link to="/" className="mk-mobile-brand" onClick={closeMenu}>
+            <span style={{ fontSize: 20 }}>🌿</span>
+            <span>MintKitchen</span>
+          </Link>
+          <button
+            type="button"
+            className="mk-burger"
+            aria-label="Открыть меню"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(true)}
+          >
+            ☰
+          </button>
+        </header>
+
+        <main className="mk-main">{children}</main>
+      </div>
+
+      {/* Выдвижное меню с затемнением фона */}
+      {menuOpen && (
+        <div className="mk-drawer-overlay" onClick={closeMenu}>
+          <div
+            className="mk-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Меню навигации"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Sidebar onNavigate={closeMenu} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -168,6 +225,8 @@ export default function App() {
           <Route path="/login" element={<LoginRoute />} />
           <Route path="/register" element={<RegisterRoute />} />
           <Route path="/" element={<WithSidebar><HomeApp /></WithSidebar>} />
+          <Route path="/qr-scanner" element={<WithSidebar><LazyVueApp loader={loadQr} /></WithSidebar>} />
+          <Route path="/shopping-list" element={<WithSidebar><LazyVueApp loader={loadShopping} /></WithSidebar>} />
           <Route path="/profile" element={<WithSidebar><ProfileRoute /></WithSidebar>} />
           <Route path="/recipes" element={<WithSidebar><LazyVueApp loader={loadRecipes} /></WithSidebar>} />
           <Route path="/external-recipes" element={<WithSidebar><LazyVueApp loader={loadExternalRecipes} /></WithSidebar>} />

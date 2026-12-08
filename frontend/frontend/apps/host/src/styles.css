@@ -11,3 +11,394 @@ body {
   background: var(--mk-bg);
   color: var(--mk-coffee);
 }
+
+/* ============================================================
+   АДАПТИВНАЯ ВЁРСТКА MINTKITCHEN
+   Все приложения (host, auth, home, recipes, video, admin)
+   рендерятся внутри документа host, поэтому адаптивные
+   классы и @media-запросы описаны именно здесь.
+   ============================================================ */
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+/* Защита от горизонтального скролла на мобильных */
+body {
+  overflow-x: hidden;
+}
+
+/* ---------- Каркас приложения (host + сайдбар) ---------- */
+.mk-shell {
+  display: flex;
+  min-height: 100vh;
+}
+
+.mk-shell-divider {
+  width: 8px;
+  background: var(--mk-coffee);
+  flex-shrink: 0;
+}
+
+.mk-shell-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.mk-main {
+  flex: 1;
+  min-height: 100vh;
+  overflow: auto;
+}
+
+.mk-sidebar {
+  width: 260px;
+  min-height: 100vh;
+  background: var(--mk-mint);
+  padding: 32px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+/* Верхняя мобильная шапка — по умолчанию скрыта */
+.mk-mobile-header {
+  display: none;
+}
+
+.mk-mobile-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  color: var(--mk-coffee);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.mk-burger {
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 12px;
+  background: var(--mk-coffee);
+  color: var(--mk-white);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Выдвижное меню (drawer) с затемнением */
+.mk-drawer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(80, 55, 53, 0.45);
+  display: flex;
+  justify-content: flex-start;
+}
+
+.mk-drawer {
+  width: 280px;
+  max-width: 86vw;
+  height: 100%;
+  background: var(--mk-mint);
+  box-shadow: 8px 0 30px rgba(0, 0, 0, 0.25);
+  overflow-y: auto;
+  animation: mk-drawer-in 0.22s ease;
+}
+
+.mk-drawer .mk-sidebar {
+  width: 100%;
+}
+
+@keyframes mk-drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+/* ---------- Общий контейнер страницы ---------- */
+.mk-page {
+  padding: 48px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.mk-page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* Группа кнопок в шапке страницы */
+.mk-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* ---------- Сетки карточек ---------- */
+.mk-grid-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 20px;
+  width: 100%;
+}
+
+.mk-card,
+.mk-product-card,
+.mk-video-card {
+  width: 100%;
+}
+
+.mk-product-card {
+  min-height: 180px;
+  box-sizing: border-box;
+}
+
+/* ---------- Модальные окна ---------- */
+.mk-modal-overlay {
+  padding: 24px;
+}
+
+.mk-modal {
+  width: 440px;
+  max-width: 95vw;
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
+.mk-modal--wide {
+  width: 640px;
+}
+
+.mk-modal--padded {
+  padding: 32px;
+}
+
+.mk-modal-header {
+  padding: 20px 28px;
+}
+
+.mk-modal-body {
+  padding: 24px 28px;
+}
+
+/* ---------- Авторизация (вход / регистрация) ---------- */
+.mk-auth {
+  display: flex;
+  min-height: 100vh;
+}
+
+.mk-auth-brand {
+  width: 640px;
+  padding: 100px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.mk-auth-brand--mint {
+  background: var(--mk-mint);
+}
+
+.mk-auth-brand--coffee {
+  background: var(--mk-coffee);
+}
+
+.mk-auth-brand-icon {
+  font-size: 48px;
+}
+
+.mk-auth-brand-title {
+  font-size: 40px;
+  font-weight: 700;
+}
+
+.mk-auth-brand-sub {
+  font-size: 20px;
+  line-height: 1.5;
+}
+
+.mk-auth-feature {
+  font-size: 16px;
+}
+
+.mk-auth-form {
+  flex: 1;
+  min-width: 0;
+  padding: 160px 120px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.mk-auth-form--register {
+  padding: 120px;
+}
+
+/* ---------- Профиль ---------- */
+.mk-profile-card {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 32px;
+}
+
+.mk-list-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.mk-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ---------- Панели (админка) ---------- */
+.mk-panel {
+  padding: 28px;
+}
+
+/* ---------- Строки-списки (рецепты, видео, избранное) ---------- */
+.mk-recipe-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+/* ============================================================
+   МОБИЛЬНЫЕ ЭКРАНЫ (<= 768px) — включая минимальные 360px
+   ============================================================ */
+@media (max-width: 768px) {
+  .mk-shell > .mk-sidebar,
+  .mk-shell-divider {
+    display: none;
+  }
+
+  .mk-mobile-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    background: var(--mk-mint);
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    border-bottom: 1px solid rgba(105, 77, 75, 0.12);
+  }
+
+  .mk-main {
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .mk-page {
+    padding: 16px;
+  }
+
+  /* Кнопки не должны вылезать за пределы узких экранов */
+  .mk-page button,
+  .mk-page a[role='button'] {
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .mk-grid-cards {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .mk-modal {
+    width: 95vw !important;
+    max-width: 95vw;
+  }
+
+  .mk-modal-overlay {
+    padding: 12px !important;
+  }
+
+  .mk-modal--padded {
+    padding: 16px !important;
+  }
+
+  .mk-modal-header {
+    padding: 16px !important;
+  }
+
+  .mk-modal-body {
+    padding: 16px !important;
+  }
+
+  .mk-auth {
+    flex-direction: column;
+  }
+
+  .mk-auth-brand {
+    width: 100%;
+    padding: 24px 20px;
+    gap: 8px;
+    order: -1;
+  }
+
+  .mk-auth-brand-icon {
+    font-size: 30px;
+  }
+
+  .mk-auth-brand-title {
+    font-size: 26px;
+  }
+
+  .mk-auth-brand-sub {
+    font-size: 15px;
+  }
+
+  .mk-auth-feature {
+    display: none;
+  }
+
+  .mk-auth-form,
+  .mk-auth-form--register {
+    padding: 24px 20px 40px;
+  }
+
+  .mk-profile-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+    padding: 20px;
+  }
+
+  .mk-list-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .mk-panel {
+    padding: 16px !important;
+  }
+}
