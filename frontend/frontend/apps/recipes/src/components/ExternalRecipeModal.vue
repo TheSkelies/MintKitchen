@@ -53,12 +53,13 @@ onUnmounted(() => {
 
 <template>
   <div
-    style="position: fixed; inset: 0; background: rgba(80,55,53,0.4); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 24px;"
+    class="mk-modal-overlay"
+    style="position: fixed; inset: 0; background: rgba(80,55,53,0.4); display: flex; align-items: center; justify-content: center; z-index: 1000;"
     @click.self="emit('close')"
   >
-    <div style="width: 640px; max-height: 90vh; overflow-y: auto; background: white; border-radius: 24px; box-shadow: 0 24px 60px rgba(105,77,75,0.22);">
+    <div class="mk-modal mk-modal--wide" style="max-height: 90vh; background: white; border-radius: 24px; box-shadow: 0 24px 60px rgba(105,77,75,0.22);">
       <!-- Хедер -->
-      <div style="background: var(--mk-coffee); color: white; padding: 20px 28px; display: flex; justify-content: space-between; align-items: center; gap: 14px;">
+      <div class="mk-modal-header" style="background: var(--mk-coffee); color: white; display: flex; justify-content: space-between; align-items: center; gap: 14px;">
         <div style="font-size: 20px; font-weight: 700; line-height: 1.3;">
           {{ recipe?.title || fallbackTitle || 'Внешний рецепт' }}
         </div>
@@ -72,7 +73,7 @@ onUnmounted(() => {
       </div>
 
       <!-- Тело -->
-      <div style="padding: 24px 28px; display: flex; flex-direction: column; gap: 18px;">
+      <div class="mk-modal-body" style="display: flex; flex-direction: column; gap: 18px;">
         <div v-if="loading" style="font-size: 14px; color: var(--mk-muted);">
           Загружаем рецепт...
         </div>

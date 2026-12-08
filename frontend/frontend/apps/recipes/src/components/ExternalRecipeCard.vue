@@ -30,7 +30,8 @@ const hiddenIngredients = computed(() =>
     @click="emit('open', recipe)"
     @keydown.enter="emit('open', recipe)"
     @keydown.space.prevent="emit('open', recipe)"
-    style="width: 320px; background: white; border-radius: 20px; border: 1px solid var(--mk-border); box-shadow: 0 8px 24px rgba(105,77,75,0.06); cursor: pointer; display: flex; flex-direction: column; overflow: hidden;"
+    class="mk-card"
+    style="background: white; border-radius: 20px; border: 1px solid var(--mk-border); box-shadow: 0 8px 24px rgba(105,77,75,0.06); cursor: pointer; display: flex; flex-direction: column; overflow: hidden;"
   >
     <div style="padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; flex: 1;">
       <div style="font-size: 17px; font-weight: 700; color: var(--mk-coffee); line-height: 1.3;">
