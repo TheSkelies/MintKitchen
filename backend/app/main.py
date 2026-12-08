@@ -10,6 +10,8 @@ from app.routers import (
     favorites_router,
     system_router,
     videos_router,
+    submissions_router,
+    shopping_router,
 )
 from app.services.matcher import match_product_with_ingredient
 
@@ -65,5 +67,7 @@ app.include_router(products_router)
 app.include_router(ingredients_router)
 app.include_router(favorites_router)
 app.include_router(videos_router)
+app.include_router(submissions_router)
+app.include_router(shopping_router)
 
 __all__ = ["app", "match_product_with_ingredient"]

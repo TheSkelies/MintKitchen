@@ -12,6 +12,7 @@ from app.schemas import (
     VideoCategoryRead,
     VideoRecipeCreate,
     VideoRecipeRead,
+    VideoRecipeUpdate,
 )
 
 router = APIRouter(tags=["Video Recipes"])
@@ -54,6 +55,25 @@ def create_video_category(
     db.commit()
     db.refresh(category)
     return category
+
+
+@router.delete(
+    "/video-categories/{category_id}",
+    summary="Delete video category (Admin only)",
+)
+def delete_video_category(
+    category_id: int,
+    current_admin: Annotated[User, Depends(require_admin)],
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Удаляет категорию; связанные видео-рецепты удаляются каскадно."""
+    category = db.get(Category, category_id)
+    if category is None:
+        raise HTTPException(status_code=404, detail="Video category not found")
+
+    db.delete(category)
+    db.commit()
+    return {"ok": True, "deleted_video_category_id": category_id}
 
 
 @router.get("/video-recipes", response_model=list[VideoRecipeRead])
@@ -104,6 +124,37 @@ def create_video_recipe(
         category=category.category,
         video_url=recipe.video_url,
     )
+
+
+@router.patch(
+    "/video-recipes/{recipe_id}",
+    response_model=VideoRecipeRead,
+    summary="Update video recipe (Admin only)",
+)
+def update_video_recipe(
+    recipe_id: int,
+    payload: VideoRecipeUpdate,
+    current_admin: Annotated[User, Depends(require_admin)],
+    db: Session = Depends(get_db),
+) -> VideoRecipeRead:
+    """Обновляет переданные поля видео-рецепта (название, категорию, ссылку)."""
+    recipe = db.get(VideoRecipe, recipe_id)
+    if recipe is None:
+        raise HTTPException(status_code=404, detail="Video recipe not found")
+
+    if payload.category_id is not None:
+        category = db.get(Category, payload.category_id)
+        if category is None:
+            raise HTTPException(status_code=404, detail="Video category not found")
+        recipe.category_id = payload.category_id
+    if payload.title is not None:
+        recipe.title = payload.title
+    if payload.video_url is not None:
+        recipe.video_url = payload.video_url
+
+    db.commit()
+    db.refresh(recipe)
+    return video_recipe_to_read(recipe)
 
 
 @router.delete("/video-recipes/{recipe_id}", summary="Delete video recipe (Admin only)")
