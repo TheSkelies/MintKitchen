@@ -41,15 +41,8 @@ export default function RegisterPage({ onGoLogin, onSuccess }: Props) {
   };
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh' }}>
-      <div style={{
-        flex: 1,
-        padding: '120px 120px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 16,
-        background: 'var(--mk-bg-blue)',
-      }}>
+    <div className="mk-auth">
+      <div className="mk-auth-form mk-auth-form--register" style={{ background: 'var(--mk-bg-blue)' }}>
         <h1 style={{ fontSize: 34, fontWeight: 700, color: 'var(--mk-coffee)' }}>
           Создать аккаунт
         </h1>
@@ -142,23 +135,16 @@ export default function RegisterPage({ onGoLogin, onSuccess }: Props) {
         </p>
       </div>
 
-      <div style={{
-        width: 640,
-        background: 'var(--mk-coffee)',
-        padding: '100px 64px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 24,
-      }}>
-        <div style={{ fontSize: 48 }}>🌿</div>
-        <div style={{ fontSize: 40, fontWeight: 700, color: 'white' }}>
+      <div className="mk-auth-brand mk-auth-brand--coffee">
+        <div className="mk-auth-brand-icon">🌿</div>
+        <div className="mk-auth-brand-title" style={{ color: 'white' }}>
           MintKitchen
         </div>
-        <div style={{ fontSize: 20, color: 'var(--mk-mint)' }}>
+        <div className="mk-auth-brand-sub" style={{ color: 'var(--mk-mint)' }}>
           Твой кухонный помощник
         </div>
         <div style={{ flex: 1 }} />
-        <div style={{ fontSize: 18, color: 'white', lineHeight: 1.5 }}>
+        <div className="mk-auth-feature" style={{ color: 'white', lineHeight: 1.5 }}>
           Присоединяйся к тысячам<br />пользователей уже сегодня.
         </div>
       </div>

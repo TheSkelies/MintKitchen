@@ -5,3 +5,5 @@ README2.md
 # Кэш сырых ответов RecipeAPI.io (TTL 24 часа, экономит квоту API)
 backend/.recipeapi_cache.json
 .recipeapi_cache.json
+__pycache__/
+app/__pycache__/

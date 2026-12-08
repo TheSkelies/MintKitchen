@@ -53,7 +53,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div style="padding: 48px; display: flex; flex-direction: column; gap: 20px;">
+  <div class="mk-page" style="display: flex; flex-direction: column; gap: 20px;">
     <div>
       <h1 style="font-size: 32px; font-weight: 700; color: var(--mk-coffee);">Доп. рецепты</h1>
       <p style="font-size: 14px; color: var(--mk-muted); margin-top: 4px;">
@@ -140,7 +140,7 @@ onMounted(() => {
         По вашему запросу ничего не найдено. Попробуйте изменить фильтры.
       </div>
 
-      <div v-else style="display: flex; flex-wrap: wrap; gap: 20px;">
+      <div v-else class="mk-grid-cards">
         <ExternalRecipeCard
           v-for="recipe in store.results"
           :key="recipe.id"

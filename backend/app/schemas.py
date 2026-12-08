@@ -238,6 +238,14 @@ class VideoRecipeCreate(BaseModel):
     video_url: str = Field(min_length=1, max_length=500)
 
 
+class VideoRecipeUpdate(BaseModel):
+    """Частичное обновление видео-рецепта: любое поле опционально."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=255)
+    category_id: int | None = None
+    video_url: str | None = Field(default=None, min_length=1, max_length=500)
+
+
 class VideoRecipeRead(BaseModel):
     id: int
     title: str
@@ -245,6 +253,70 @@ class VideoRecipeRead(BaseModel):
     category: str  # название категории
     video_url: str
     model_config = ConfigDict(from_attributes=True)
+
+
+# --- Recipe Submissions (модерация пользовательских рецептов) ---
+
+class RecipeSubmissionCreate(BaseModel):
+    """Рецепт, который пользователь отправляет на проверку админу."""
+
+    title: str = Field(min_length=1, max_length=255)
+    description: str | None = None
+    ingredients_text: str | None = None
+    instructions_text: str | None = None
+    video_url: str | None = Field(default=None, max_length=500)
+
+
+class RecipeSubmissionRead(BaseModel):
+    id: int
+    user_id: int
+    title: str
+    description: str | None = None
+    ingredients_text: str | None = None
+    instructions_text: str | None = None
+    video_url: str | None = None
+    status: str
+    admin_comment: str | None = None
+    created_at: datetime
+    model_config = ConfigDict(from_attributes=True)
+
+
+class RecipeSubmissionUpdate(BaseModel):
+    """Решение модератора: одобрить или отклонить заявку."""
+
+    status: Literal["approved", "rejected"]
+    admin_comment: str | None = None
+
+
+# --- Smart Shopping List (умный список покупок) ---
+
+class ShoppingItemCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    amount: float = Field(default=1, ge=0)
+    unit: str = Field(default="шт", max_length=50)
+
+
+class ShoppingItemsBulkCreate(BaseModel):
+    """Массив товаров — удобно переносить недостающие ингредиенты из рецепта."""
+
+    items: list[ShoppingItemCreate]
+
+
+class ShoppingItemRead(BaseModel):
+    id: int
+    user_id: int
+    name: str
+    amount: float
+    unit: str
+    is_bought: bool
+    created_at: datetime
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ShoppingItemUpdate(BaseModel):
+    """Отметить позицию купленной (или снять отметку)."""
+
+    is_bought: bool
 
 
 # --- External Recipes (RecipeAPI.io) ---

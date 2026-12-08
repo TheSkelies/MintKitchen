@@ -10,6 +10,8 @@ export default defineConfig({
       filename: 'remoteEntry.js',
       exposes: {
         './HomeApp': './src/HomeApp.tsx',
+        './mountQr': './src/mountQr.tsx',
+        './mountShopping': './src/mountShopping.tsx',
       },
       shared: {
         react: { singleton: true, requiredVersion: '^18.3.0', eager: true },

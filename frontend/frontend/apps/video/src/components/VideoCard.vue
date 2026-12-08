@@ -28,7 +28,8 @@ const providerLabel = computed(() => providerLabels[source.value.provider]);
     :aria-label="`Смотреть видео: ${video.title}`"
     @click="emit('open', video)"
     @keydown.enter="emit('open', video)"
-    style="width: 300px; background: white; border-radius: 20px; border: 1px solid var(--mk-border); overflow: hidden; box-shadow: 0 8px 24px rgba(105,77,75,0.06); cursor: pointer; display: flex; flex-direction: column;"
+    class="mk-video-card"
+    style="background: white; border-radius: 20px; border: 1px solid var(--mk-border); overflow: hidden; box-shadow: 0 8px 24px rgba(105,77,75,0.06); cursor: pointer; display: flex; flex-direction: column;"
   >
     <!-- Превью -->
     <div style="position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: linear-gradient(135deg, var(--mk-mint), var(--mk-blue));">

@@ -15,6 +15,14 @@ declare module 'home/HomeApp' {
   export default HomeApp;
 }
 
+declare module 'home/mountQr' {
+  export const mount: (el: HTMLElement) => () => void;
+}
+
+declare module 'home/mountShopping' {
+  export const mount: (el: HTMLElement) => () => void;
+}
+
 declare module 'recipes/mount' {
   export const mount: (el: HTMLElement) => () => void;
 }

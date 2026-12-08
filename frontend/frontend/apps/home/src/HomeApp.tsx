@@ -100,9 +100,9 @@ function HomeContent() {
   const expiringCount = checkExpiring(5).length;
 
   return (
-    <div style={{ padding: 48, display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <div className="mk-page" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div className="mk-page-header">
         <div>
           <h1 style={{ fontSize: 32, fontWeight: 700, color: 'var(--mk-coffee)' }}>
             Мои продукты
@@ -112,7 +112,7 @@ function HomeContent() {
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: 10 }}>
+        <div className="mk-actions">
           <button
             onClick={handleRemind}
             title="Напомнить о срочных продуктах"
@@ -218,7 +218,7 @@ function HomeContent() {
       </div>
 
       {/* Sort */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 14, color: 'var(--mk-muted)' }}>Сортировать:</span>
         <select
           value={sortBy}
@@ -239,7 +239,7 @@ function HomeContent() {
       {loading ? (
         <div style={{ color: 'var(--mk-muted)' }}>Загрузка...</div>
       ) : (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 20 }}>
+        <div className="mk-grid-cards">
           {products.map((p) => (
             <ProductCard
               key={p.id}

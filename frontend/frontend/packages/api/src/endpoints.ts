@@ -22,6 +22,13 @@ import type {
   ExternalRecipe,
   ExternalRecipeIngredient,
   IngredientCatalogItem,
+  ShoppingItem,
+  ShoppingItemInput,
+  MoveBoughtToFridgeResult,
+  RecipeSubmission,
+  RecipeSubmissionInput,
+  RecipeSubmissionModeration,
+  SubmissionStatus,
 } from './types';
 
 // ============================================================
@@ -152,13 +159,13 @@ export const productsApi = {
       quantity: null,
       unit: null,
       force: Boolean(data.force),
-    }).then(mapProduct),
+    }).then(r => mapProduct(r.data)),
 
   update: (id: string, data: ProductInput) =>
     client.patch<any>(`/users/me/products/${id}`, {
       product_name: data.name,
       expires_at: data.expiresAt,
-    }).then(mapProduct),
+    }).then(r => mapProduct(r.data)),
 
   remove: (id: string) =>
     client.delete(`/users/me/products/${id}`).then(r => r.data),
@@ -503,7 +510,9 @@ export const favoritesApi = {
 //   POST   /video-categories              → { id, category }        (admin)
 //   GET    /video-recipes?category_id&limit → [{ id, title, category_id, category, video_url }]
 //   POST   /video-recipes                 → то же                   (admin)
+//   PATCH  /video-recipes/{id}            → обновлённый рецепт      (admin)
 //   DELETE /video-recipes/{id}            → { ok, deleted_video_recipe_id } (admin)
+//   DELETE /video-categories/{id}         → { ok, deleted_video_category_id } (admin)
 //
 // Без category_id бэкенд отдаёт случайные `limit` рецептов (по умолчанию 5).
 
@@ -553,6 +562,21 @@ export const videosApi = {
       })
       .then(r => mapVideoRecipe(r.data)),
 
+  /**
+   * PATCH /video-recipes/{id} — частичное обновление видео-рецепта (admin).
+   * В тело уходят только переданные поля.
+   */
+  updateVideo: (id: string, data: Partial<VideoRecipeInput>) => {
+    const body: Record<string, unknown> = {};
+    if (data.title !== undefined) body.title = data.title.trim();
+    if (data.categoryId !== undefined) body.category_id = toCategoryId(data.categoryId);
+    if (data.videoUrl !== undefined) body.video_url = data.videoUrl.trim();
+
+    return client
+      .patch<any>(`/video-recipes/${id}`, body)
+      .then(r => mapVideoRecipe(r.data));
+  },
+
   remove: (id: string) =>
     client.delete<any>(`/video-recipes/${id}`).then(r => r.data),
 };
@@ -565,4 +589,138 @@ export const categoriesApi = {
     client
       .post<any>('/video-categories', { category: data.name.trim() })
       .then(r => mapVideoCategory(r.data)),
+
+  /** DELETE /video-categories/{id} — удаляет категорию и её видео (admin). */
+  deleteCategory: (id: string) =>
+    client.delete<any>(`/video-categories/${id}`).then(r => r.data),
 };
+
+// ============================================================
+// SMART SHOPPING LIST — умный список покупок
+// ============================================================
+// Контракт бэкенда (FastAPI):
+//   GET    /shopping-list                        → ShoppingItemRead[]
+//   POST   /shopping-list { name, amount, unit }  → ShoppingItemRead[]
+//   POST   /shopping-list { items: [...] }        → ShoppingItemRead[]
+//   PATCH  /shopping-list/{id} { is_bought }      → ShoppingItemRead
+//   DELETE /shopping-list/{id}                    → { ok, deleted_item_id }
+//   POST   /shopping-list/move-bought-to-fridge   → { ok, moved }
+
+const mapShoppingItem = (item: any): ShoppingItem => ({
+  id: String(item.id),
+  userId: String(item.user_id),
+  name: item.name ?? '',
+  amount: item.amount != null ? Number(item.amount) : 0,
+  unit: item.unit ?? 'шт',
+  isBought: Boolean(item.is_bought),
+  createdAt: item.created_at || new Date().toISOString(),
+});
+
+/** Тело одного товара в формате бэкенда. */
+const toShoppingPayload = (data: ShoppingItemInput) => ({
+  name: data.name.trim(),
+  amount: data.amount ?? 1,
+  unit: data.unit ?? 'шт',
+});
+
+export const shoppingApi = {
+  getAll: () =>
+    client.get<any[]>('/shopping-list').then(r => r.data.map(mapShoppingItem)),
+
+  /**
+   * Добавляет один товар (объект) или сразу массив товаров (`{ items: [...] }`).
+   * Возвращает список созданных позиций.
+   */
+  add: (data: ShoppingItemInput | ShoppingItemInput[]): Promise<ShoppingItem[]> => {
+    const body = Array.isArray(data)
+      ? { items: data.map(toShoppingPayload) }
+      : toShoppingPayload(data);
+
+    return client.post<any>('/shopping-list', body).then(r => {
+      const list = Array.isArray(r.data) ? r.data : [r.data];
+      return list.map(mapShoppingItem);
+    });
+  },
+
+  /** Отметить позицию купленной (или снять отметку). */
+  update: (id: string, isBought: boolean) =>
+    client
+      .patch<any>(`/shopping-list/${id}`, { is_bought: isBought })
+      .then(r => mapShoppingItem(r.data)),
+
+  remove: (id: string) =>
+    client.delete<any>(`/shopping-list/${id}`).then(r => r.data),
+
+  /** Перенести все купленные позиции в холодильник (и удалить из списка). */
+  moveBoughtToFridge: () =>
+    client
+      .post<MoveBoughtToFridgeResult>('/shopping-list/move-bought-to-fridge')
+      .then(r => r.data),
+};
+
+// ============================================================
+// RECIPE SUBMISSIONS — заявки пользователей на рецепты
+// ============================================================
+// Контракт бэкенда (FastAPI):
+//   POST  /recipe-submissions         → RecipeSubmissionRead
+//   GET   /recipe-submissions/my      → RecipeSubmissionRead[]
+//   GET   /recipe-submissions?status  → RecipeSubmissionRead[]   (admin)
+//   PATCH /recipe-submissions/{id}    → RecipeSubmissionRead     (admin)
+
+const normalizeSubmissionStatus = (value: unknown): SubmissionStatus =>
+  value === 'approved' || value === 'rejected' ? value : 'pending';
+
+const mapSubmission = (s: any): RecipeSubmission => ({
+  id: String(s.id),
+  userId: String(s.user_id),
+  title: s.title ?? '',
+  description: s.description ?? null,
+  ingredientsText: s.ingredients_text ?? null,
+  instructionsText: s.instructions_text ?? null,
+  videoUrl: s.video_url ?? null,
+  status: normalizeSubmissionStatus(s.status),
+  adminComment: s.admin_comment ?? null,
+  createdAt: s.created_at || new Date().toISOString(),
+});
+
+export interface SubmissionListParams {
+  status?: SubmissionStatus;
+}
+
+export const submissionsApi = {
+  /** Отправить свой рецепт на проверку администратору. */
+  create: (data: RecipeSubmissionInput) =>
+    client
+      .post<any>('/recipe-submissions', {
+        title: data.title.trim(),
+        description: data.description ?? null,
+        ingredients_text: data.ingredientsText ?? null,
+        instructions_text: data.instructionsText ?? null,
+        video_url: data.videoUrl?.trim() ? data.videoUrl.trim() : null,
+      })
+      .then(r => mapSubmission(r.data)),
+
+  /** Мои отправленные заявки со статусами. */
+  getMy: () =>
+    client
+      .get<any[]>('/recipe-submissions/my')
+      .then(r => r.data.map(mapSubmission)),
+
+  /** Все заявки на модерацию (только admin), с необязательным фильтром по статусу. */
+  getAll: (params: SubmissionListParams = {}) =>
+    client
+      .get<any[]>('/recipe-submissions', {
+        params: params.status ? { status: params.status } : {},
+      })
+      .then(r => r.data.map(mapSubmission)),
+
+  /** Одобрить или отклонить заявку (только admin). */
+  moderate: (id: string, data: RecipeSubmissionModeration) =>
+    client
+      .patch<any>(`/recipe-submissions/${id}`, {
+        status: data.status,
+        admin_comment: data.adminComment ?? null,
+      })
+      .then(r => mapSubmission(r.data)),
+};
+

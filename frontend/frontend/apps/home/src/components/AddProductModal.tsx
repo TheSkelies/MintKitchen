@@ -165,9 +165,10 @@ export default function AddProductModal({ onClose, onSubmit, product }: Props) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
+        className="mk-modal mk-modal--padded"
         style={{
-          width: 440, background: 'white', borderRadius: 24,
-          padding: 32, display: 'flex', flexDirection: 'column', gap: 16,
+          background: 'white', borderRadius: 24,
+          display: 'flex', flexDirection: 'column', gap: 16,
           boxShadow: '0 24px 60px rgba(105,77,75,0.18)',
         }}
       >
