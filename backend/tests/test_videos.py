@@ -2,7 +2,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -166,3 +166,100 @@ def test_delete_video_recipe_requires_admin(
         assert session.get(VideoRecipe, recipe_id) is None
 
     assert client.delete(f"/video-recipes/{recipe_id}", headers=admin_headers).status_code == 404
+
+
+def test_update_video_recipe_requires_admin(
+    client: TestClient, seeded: dict[str, Any], session_factory
+) -> None:
+    recipe = client.get(f"/video-recipes?category_id={seeded['soups_id']}&limit=1").json()[0]
+    recipe_id = recipe["id"]
+
+    payload = {
+        "title": "Щи",
+        "category_id": seeded["desserts_id"],
+        "video_url": "https://example.com/schi",
+    }
+    assert client.patch(f"/video-recipes/{recipe_id}", json=payload).status_code == 401
+
+    user_headers = auth_headers(seeded["user_id"], "user", "video_user")
+    assert client.patch(f"/video-recipes/{recipe_id}", json=payload, headers=user_headers).status_code == 403
+
+    admin_headers = auth_headers(seeded["admin_id"], "admin", "video_admin")
+
+    # Частичное обновление: только название, категория и ссылка не меняются.
+    renamed = client.patch(f"/video-recipes/{recipe_id}", json={"title": "Щи"}, headers=admin_headers)
+    assert renamed.status_code == 200
+    assert renamed.json()["title"] == "Щи"
+    assert renamed.json()["category_id"] == seeded["soups_id"]
+    assert renamed.json()["video_url"] == recipe["video_url"]
+
+    # Перенос в другую категорию + новая ссылка.
+    moved = client.patch(
+        f"/video-recipes/{recipe_id}",
+        json={"category_id": seeded["desserts_id"], "video_url": "https://example.com/schi-moved"},
+        headers=admin_headers,
+    )
+    assert moved.status_code == 200
+    moved_body = moved.json()
+    assert moved_body["title"] == "Щи"
+    assert moved_body["category_id"] == seeded["desserts_id"]
+    assert moved_body["category"] == "Десерты"
+    assert moved_body["video_url"] == "https://example.com/schi-moved"
+
+    with session_factory() as session:
+        stored = session.get(VideoRecipe, recipe_id)
+        assert stored is not None
+        assert stored.category_id == seeded["desserts_id"]
+        assert stored.title == "Щи"
+        assert stored.video_url == "https://example.com/schi-moved"
+
+    # Несуществующая категория и несуществующий рецепт → 404.
+    assert (
+        client.patch(
+            f"/video-recipes/{recipe_id}",
+            json={"category_id": 99999},
+            headers=admin_headers,
+        ).status_code
+        == 404
+    )
+    assert (
+        client.patch(
+            "/video-recipes/99999",
+            json={"title": "Нет такого"},
+            headers=admin_headers,
+        ).status_code
+        == 404
+    )
+
+
+def test_delete_video_category_requires_admin_and_cascades(
+    client: TestClient, seeded: dict[str, Any], session_factory
+) -> None:
+    category_id = seeded["desserts_id"]
+    assert client.delete(f"/video-categories/{category_id}").status_code == 401
+
+    user_headers = auth_headers(seeded["user_id"], "user", "video_user")
+    assert client.delete(f"/video-categories/{category_id}", headers=user_headers).status_code == 403
+
+    admin_headers = auth_headers(seeded["admin_id"], "admin", "video_admin")
+    response = client.delete(f"/video-categories/{category_id}", headers=admin_headers)
+    assert response.status_code == 200
+    assert response.json() == {"ok": True, "deleted_video_category_id": category_id}
+
+    # Категория удалена, связанные видео-рецепты удалились каскадно.
+    with session_factory() as session:
+        assert session.get(Category, category_id) is None
+        leftovers = session.scalars(
+            select(VideoRecipe).where(VideoRecipe.category_id == category_id)
+        ).all()
+        assert leftovers == []
+
+    categories = client.get("/video-categories").json()
+    assert {item["category"] for item in categories} == {"Супы"}
+
+    # Оставшиеся видео другой категории не затронуты.
+    soups = client.get(f"/video-recipes?category_id={seeded['soups_id']}&limit=50").json()
+    assert len(soups) == 7
+
+    assert client.delete(f"/video-categories/{category_id}", headers=admin_headers).status_code == 404
+
