@@ -47,8 +47,8 @@ export default function ProfilePage({ onLogout, onOpenRecipe }: Props) {
   };
 
   return (
-    <div style={{ padding: 48, display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+    <div className="mk-page" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <div className="mk-page-header">
         <h1 style={{ fontSize: 32, fontWeight: 700, color: 'var(--mk-coffee)' }}>
           Профиль
         </h1>
@@ -64,9 +64,8 @@ export default function ProfilePage({ onLogout, onOpenRecipe }: Props) {
         </button>
       </div>
 
-      <div style={{
-        background: 'white', borderRadius: 24, padding: 32,
-        display: 'flex', alignItems: 'center', gap: 24,
+      <div className="mk-profile-card" style={{
+        background: 'white', borderRadius: 24,
         border: '1px solid var(--mk-border)',
       }}>
         <div style={{
@@ -76,17 +75,17 @@ export default function ProfilePage({ onLogout, onOpenRecipe }: Props) {
         }}>
           👤
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ fontSize: 26, fontWeight: 700, color: 'var(--mk-coffee)' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
+          <div style={{ fontSize: 26, fontWeight: 700, color: 'var(--mk-coffee)', wordBreak: 'break-word' }}>
             {user?.name || 'Гость'}
           </div>
-          <div style={{ fontSize: 15, color: 'var(--mk-muted)' }}>
+          <div style={{ fontSize: 15, color: 'var(--mk-muted)', wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
             {user?.email || 'Войди, чтобы увидеть профиль'}
           </div>
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: 8 }}>
+      <div className="mk-tabs">
         <button
           onClick={() => setTab('info')}
           style={{
@@ -157,10 +156,10 @@ export default function ProfilePage({ onLogout, onOpenRecipe }: Props) {
           {!loadingFavs && favorites.map((r) => (
             <div
               key={r.id}
+              className="mk-list-row"
               style={{
                 background: 'white', borderRadius: 20, padding: '20px 24px',
                 border: '1px solid var(--mk-border)',
-                display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16,
               }}
             >
               <div style={{ flex: 1 }}>
@@ -251,9 +250,10 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
+        className="mk-modal mk-modal--padded"
         style={{
-          width: 460, background: 'white', borderRadius: 24,
-          padding: 32, display: 'flex', flexDirection: 'column', gap: 16,
+          background: 'white', borderRadius: 24,
+          display: 'flex', flexDirection: 'column', gap: 16,
           boxShadow: '0 24px 60px rgba(105,77,75,0.18)',
         }}
       >
